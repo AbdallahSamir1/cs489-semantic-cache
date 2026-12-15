@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" font-family="Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#495057"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#13a89e"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#e4572e"/></marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2b8a3e"/></marker>
+  </defs>
+  <rect width="1600" height="1000" fill="#ffffff"/>
+  <text x="800" y="44" text-anchor="middle" font-size="30" font-weight="bold" fill="#0b2545">How the semantic cache works</text>
+  <text x="800" y="74" text-anchor="middle" font-size="16" fill="#5b6c8f">CS489 Phase 2 · calibrated-threshold semantic caching on AWS (us-east-1)</text>
+
+  <!-- ================= PANEL A: one request ================= -->
+  <rect x="30" y="100" width="760" height="560" rx="14" fill="#f4f8fb" stroke="#c9d6e3"/>
+  <circle cx="64" cy="134" r="18" fill="#0b2545"/><text x="64" y="140" text-anchor="middle" font-size="18" font-weight="bold" fill="#fff">A</text>
+  <text x="94" y="141" font-size="21" font-weight="bold" fill="#0b2545">One question, live on EC2  (POST /ask)</text>
+
+  <rect x="60" y="170" width="190" height="70" rx="10" fill="#e7f5ff" stroke="#1971c2" stroke-width="2"/>
+  <text x="155" y="194" text-anchor="middle" font-size="18" font-weight="bold" fill="#1971c2">User question</text>
+  <text x="155" y="215" text-anchor="middle" font-size="13" fill="#495057">"Which city is the capital</text>
+  <text x="155" y="231" text-anchor="middle" font-size="13" fill="#495057">of France?"</text>
+  <path d="M250 205 H300" stroke="#495057" stroke-width="2.5" marker-end="url(#k)"/>
+
+  <rect x="302" y="170" width="200" height="70" rx="10" fill="#ffffff" stroke="#868e96" stroke-width="2"/>
+  <text x="402" y="198" text-anchor="middle" font-size="18" font-weight="bold">1. Embed</text>
+  <text x="402" y="222" text-anchor="middle" font-size="13" fill="#495057">MiniLM → 384 numbers (~15 ms)</text>
+  <path d="M502 205 H552" stroke="#495057" stroke-width="2.5" marker-end="url(#k)"/>
+
+  <rect x="554" y="170" width="210" height="70" rx="10" fill="#fff4e6" stroke="#e8590c" stroke-width="2"/>
+  <text x="659" y="198" text-anchor="middle" font-size="18" font-weight="bold">2. Search (FAISS)</text>
+  <text x="659" y="222" text-anchor="middle" font-size="13" fill="#495057">nearest stored question + score</text>
+  <path d="M659 240 V282" stroke="#495057" stroke-width="2.5" marker-end="url(#k)"/>
+
+  <!-- decision -->
+  <polygon points="659,284 769,344 659,404 549,344" fill="#fff9db" stroke="#e67700" stroke-width="2"/>
+  <text x="659" y="338" text-anchor="middle" font-size="17" font-weight="bold">score ≥ threshold ?</text>
+  <text x="659" y="360" text-anchor="middle" font-size="13" fill="#495057">e.g. 0.94 vs 0.85</text>
+
+  <!-- hit -->
+  <path d="M549 344 H420 V430" stroke="#13a89e" stroke-width="3" fill="none" marker-end="url(#g)"/>
+  <text x="480" y="334" text-anchor="middle" font-size="16" font-weight="bold" fill="#13a89e">YES → hit</text>
+  <rect x="290" y="432" width="260" height="110" rx="10" fill="#e6f7f5" stroke="#13a89e" stroke-width="2"/>
+  <text x="420" y="462" text-anchor="middle" font-size="18" font-weight="bold" fill="#0b6e66">Return stored answer</text>
+  <text x="420" y="488" text-anchor="middle" font-size="14" fill="#495057">~13 ms · no LLM call</text>
+  <text x="420" y="510" text-anchor="middle" font-size="14" fill="#495057">cost $0 (saved)</text>
+  <text x="420" y="530" text-anchor="middle" font-size="12" fill="#e4572e">risk: wrong answer if the match is wrong</text>
+
+  <!-- miss -->
+  <path d="M659 404 V430" stroke="#e4572e" stroke-width="3" marker-end="url(#r)"/>
+  <text x="700" y="424" font-size="16" font-weight="bold" fill="#e4572e">NO → miss</text>
+  <rect x="580" y="432" width="190" height="110" rx="10" fill="#fff5f5" stroke="#e4572e" stroke-width="2"/>
+  <text x="675" y="462" text-anchor="middle" font-size="18" font-weight="bold" fill="#c92a2a">3. Ask the LLM</text>
+  <text x="675" y="488" text-anchor="middle" font-size="14" fill="#495057">~900 ms · paid</text>
+  <text x="675" y="510" text-anchor="middle" font-size="12" fill="#495057">(simulated in Phase 2)</text>
+  <path d="M675 542 V580 H520" stroke="#e4572e" stroke-width="2" fill="none" marker-end="url(#r)"/>
+  <rect x="290" y="560" width="230" height="44" rx="8" fill="#ffffff" stroke="#e4572e"/>
+  <text x="405" y="588" text-anchor="middle" font-size="15" fill="#c92a2a">4. Store question + answer</text>
+
+  <text x="60" y="636" font-size="14" fill="#5b6c8f">Other endpoints: /stats (hit rate, saved $, p50/p95) · /strategy (none | exact | static | proposed) · /reset</text>
+
+  <!-- ================= PANEL B: AWS + pipeline ================= -->
+  <rect x="810" y="100" width="760" height="560" rx="14" fill="#f4f8fb" stroke="#c9d6e3"/>
+  <circle cx="844" cy="134" r="18" fill="#0b2545"/><text x="844" y="140" text-anchor="middle" font-size="18" font-weight="bold" fill="#fff">B</text>
+  <text x="874" y="141" font-size="21" font-weight="bold" fill="#0b2545">Experiment pipeline on AWS (run_pipeline.sh)</text>
+
+  <rect x="840" y="168" width="110" height="56" rx="8" fill="#fff9db" stroke="#e67700"/>
+  <text x="895" y="192" text-anchor="middle" font-size="15" font-weight="bold">Hugging Face</text>
+  <text x="895" y="211" text-anchor="middle" font-size="12" fill="#495057">Quora pairs</text>
+  <path d="M950 196 H985" stroke="#495057" stroke-width="2" marker-end="url(#k)"/>
+
+  <!-- EC2 box -->
+  <rect x="987" y="160" width="400" height="430" rx="12" fill="#ffffff" stroke="#495057" stroke-width="2"/>
+  <text x="1187" y="186" text-anchor="middle" font-size="17" font-weight="bold">EC2 c7i-flex.large</text>
+  <g font-size="15">
+    <rect x="1007" y="200" width="360" height="54" rx="8" fill="#f1f3f5" stroke="#adb5bd"/>
+    <text x="1022" y="223" font-weight="bold">0  Tests</text><text x="1022" y="243" font-size="13" fill="#495057">38 pass, including the real model</text>
+    <rect x="1007" y="262" width="360" height="54" rx="8" fill="#f1f3f5" stroke="#adb5bd"/>
+    <text x="1022" y="285" font-weight="bold">1  prepare_data.py</text><text x="1022" y="305" font-size="13" fill="#495057">duplicate clusters · val 9,640 / test 18,740 queries</text>
+    <rect x="1007" y="324" width="360" height="54" rx="8" fill="#f1f3f5" stroke="#adb5bd"/>
+    <text x="1022" y="347" font-weight="bold">2  embed.py</text><text x="1022" y="367" font-size="13" fill="#495057">MiniLM + bge-small → vectors (8 min)</text>
+    <rect x="1007" y="386" width="360" height="54" rx="8" fill="#e6f7f5" stroke="#13a89e"/>
+    <text x="1022" y="409" font-weight="bold">3  run_experiments.py</text><text x="1022" y="429" font-size="13" fill="#495057">baselines · threshold sweep · calibration (16 min)</text>
+    <rect x="1007" y="448" width="360" height="54" rx="8" fill="#f1f3f5" stroke="#adb5bd"/>
+    <text x="1022" y="471" font-weight="bold">4  make_graphs.py</text><text x="1022" y="491" font-size="13" fill="#495057">figures + tables</text>
+    <rect x="1007" y="510" width="360" height="54" rx="8" fill="#f1f3f5" stroke="#adb5bd"/>
+    <text x="1022" y="533" font-weight="bold">5  s3_sync.py up</text><text x="1022" y="553" font-size="13" fill="#495057">every output + one log per step</text>
+  </g>
+
+  <!-- S3 -->
+  <rect x="1410" y="230" width="140" height="250" rx="12" fill="#ebfbee" stroke="#2b8a3e" stroke-width="2"/>
+  <text x="1480" y="260" text-anchor="middle" font-size="18" font-weight="bold" fill="#2b8a3e">S3</text>
+  <g font-size="14" fill="#495057" text-anchor="middle">
+    <text x="1480" y="296">raw/</text><text x="1480" y="322">processed/</text><text x="1480" y="348">embeddings/</text><text x="1480" y="374">results/</text><text x="1480" y="400">results/logs/</text>
+  </g>
+  <text x="1480" y="440" text-anchor="middle" font-size="11" fill="#868e96">access via IAM role,</text>
+  <text x="1480" y="455" text-anchor="middle" font-size="11" fill="#868e96">no keys on disk</text>
+  <path d="M1367 537 H1480 V482" stroke="#2b8a3e" stroke-width="2.5" fill="none" marker-end="url(#b)"/>
+
+  <text x="840" y="622" font-size="14" fill="#5b6c8f">Correct hit = the stored question is in the same Quora duplicate cluster as the new one.</text>
+  <text x="840" y="642" font-size="14" fill="#5b6c8f">Same seed (42) → the streams on EC2 were byte-identical to a local run.</text>
+
+  <!-- ================= PANEL C: calibration ================= -->
+  <rect x="30" y="680" width="1540" height="300" rx="14" fill="#0b2545"/>
+  <circle cx="64" cy="714" r="18" fill="#13a89e"/><text x="64" y="720" text-anchor="middle" font-size="18" font-weight="bold" fill="#fff">C</text>
+  <text x="94" y="721" font-size="21" font-weight="bold" fill="#ffffff">Baseline vs. proposed: how the threshold is chosen</text>
+
+  <rect x="60" y="745" width="420" height="210" rx="10" fill="#14325a"/>
+  <text x="80" y="776" font-size="19" font-weight="bold" fill="#f4a259">Baseline: fixed 0.85</text>
+  <g font-size="15" fill="#e9eef5">
+    <text x="80" y="808">• a guess, same for every model</text>
+    <text x="80" y="834">• Celsius→Fahrenheit vs Fahrenheit→</text>
+    <text x="96" y="854">Celsius scores 0.995 → wrong hit</text>
+    <text x="80" y="884">• error among hits: <tspan font-weight="bold" fill="#ff8a65">28.9%</tspan></text>
+    <text x="80" y="910">• hit rate: <tspan font-weight="bold">21.2%</tspan></text>
+  </g>
+
+  <!-- steps -->
+  <g font-size="15" fill="#e9eef5">
+    <rect x="510" y="745" width="230" height="210" rx="10" fill="#14325a"/>
+    <text x="530" y="776" font-size="17" font-weight="bold" fill="#13a89e">1  Try every threshold</text>
+    <text x="530" y="806">0.60, 0.61 … 0.998</text>
+    <text x="530" y="832">on the VALIDATION</text>
+    <text x="530" y="856">stream; count hits</text>
+    <text x="530" y="880">and wrong hits</text>
+    <path d="M740 850 H762" stroke="#13a89e" stroke-width="2.5" marker-end="url(#g)"/>
+
+    <rect x="764" y="745" width="250" height="210" rx="10" fill="#14325a"/>
+    <text x="784" y="776" font-size="17" font-weight="bold" fill="#13a89e">2  Error bound</text>
+    <text x="784" y="806">95% Wilson upper</text>
+    <text x="784" y="832">bound on the error</text>
+    <text x="784" y="856">among hits</text>
+    <text x="784" y="886" font-size="13" fill="#a9bcd0">"errors will not exceed</text>
+    <text x="784" y="904" font-size="13" fill="#a9bcd0">this, with 95% confidence"</text>
+    <path d="M1014 850 H1036" stroke="#13a89e" stroke-width="2.5" marker-end="url(#g)"/>
+
+    <rect x="1038" y="745" width="250" height="210" rx="10" fill="#14325a"/>
+    <text x="1058" y="776" font-size="17" font-weight="bold" fill="#13a89e">3  Pick τ*</text>
+    <text x="1058" y="806">LOWEST threshold</text>
+    <text x="1058" y="832">whose bound ≤ target</text>
+    <text x="1058" y="856">(15%) → τ* = 0.97</text>
+    <text x="1058" y="886" font-size="13" fill="#a9bcd0">+ number guard:</text>
+    <text x="1058" y="904" font-size="13" fill="#a9bcd0">"top 5" ≠ "top 10"</text>
+    <path d="M1288 850 H1310" stroke="#13a89e" stroke-width="2.5" marker-end="url(#g)"/>
+  </g>
+  <rect x="1312" y="745" width="238" height="210" rx="10" fill="#13a89e"/>
+  <text x="1332" y="776" font-size="17" font-weight="bold" fill="#ffffff">4  Use on TEST</text>
+  <g font-size="15" fill="#ffffff">
+    <text x="1332" y="808">error among hits</text>
+    <text x="1332" y="834" font-size="22" font-weight="bold">28.9% → 9.8%</text>
+    <text x="1332" y="864">hit rate</text>
+    <text x="1332" y="890" font-size="22" font-weight="bold">21.2% → 3.7%</text>
+    <text x="1332" y="922" font-size="13">target held in 6 of 7 settings</text>
+  </g>
+</svg>
