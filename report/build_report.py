@@ -368,7 +368,7 @@ fill("[Programming language",
      "experiments, graphs, S3 sync, demo, load test) and configs/config.yaml, which holds every setting. "
      "deploy/deploy_ec2.ps1 copies the code to the instance and deploy/remote_start.sh starts the service; "
      "deploy/run_pipeline.sh runs the full pipeline on the instance and uploads the outputs to S3. 38 unit and "
-     "integration tests pass on the instance. Code repository: [[repository URL]].")
+     "integration tests pass on the instance. Code repository: https://github.com/AbdallahSamir1/cs489-semantic-cache.")
 
 # ------------------------------------------------------------------ VI. setup
 fill("[Describe the execution environment",
