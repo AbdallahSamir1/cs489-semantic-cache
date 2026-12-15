@@ -500,7 +500,7 @@ for i, ref in enumerate(refs[1:], start=2):
     p = after(p, f"[{i}]\t{ref}")
 
 checks = {
-    "Link to code repository": ("☐", "Code repository with README: [[repository URL]]. The same code is in the submitted zip."),
+    "Link to code repository": ("☑", "Code repository with README: https://github.com/AbdallahSamir1/cs489-semantic-cache"),
     "Cloud storage path": ("☑", "s3://cs489-semcache-lydia-2026-use1/raw/ (raw parquet) and /processed/ (validation and test streams); embeddings/ and results/ in the same bucket."),
     "Screenshots of the cloud console": ("☐", "[[Console screenshots: EC2 instance running, S3 bucket contents, IAM role, security group]]"),
     "Execution logs or job history": ("☑", "results/logs/ in S3: environment.txt, pipeline.log and one log per step (tests, preprocessing, embedding, experiments, graphs, upload, demo, load test)."),
