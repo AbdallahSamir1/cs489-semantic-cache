@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>المشروع ماشي ازاي - Semantic Cache</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #ffffff; font-family: "Segoe UI", Tahoma, Arial, sans-serif; color: #1f2937; }
+  .page { width: 1100px; margin: 0 auto; padding: 28px 36px 36px; }
+  h1 { text-align: center; font-size: 30px; margin: 0 0 4px; color: #0f3d56; }
+  .sub { text-align: center; color: #6b7280; font-size: 15px; margin-bottom: 22px; }
+  .sec { border: 2px solid #d1d5db; border-radius: 16px; padding: 16px 18px 18px; margin-bottom: 22px; }
+  .sec h2 { margin: 0 0 12px; font-size: 21px; display: flex; align-items: center; gap: 10px; }
+  .num { display: inline-flex; width: 32px; height: 32px; border-radius: 50%; color: #fff; align-items: center; justify-content: center; font-size: 17px; }
+  .s1 { border-color: #f59e0b; background: #fffbeb; } .s1 .num { background: #d97706; }
+  .s2 { border-color: #0ea5e9; background: #f0f9ff; } .s2 .num { background: #0284c7; }
+  .s3 { border-color: #ef4444; background: #fef2f2; } .s3 .num { background: #dc2626; }
+  .s4 { border-color: #10b981; background: #ecfdf5; } .s4 .num { background: #059669; }
+  .s5 { border-color: #8b5cf6; background: #f5f3ff; } .s5 .num { background: #7c3aed; }
+  .row { display: flex; align-items: stretch; justify-content: center; gap: 0; }
+  .box { background: #fff; border: 2px solid #94a3b8; border-radius: 12px; padding: 10px 12px; text-align: center; font-size: 15px; line-height: 1.55; flex: 1; }
+  .box b { display: block; font-size: 16px; margin-bottom: 2px; }
+  .box small { color: #6b7280; font-size: 13px; }
+  .arr { display: flex; align-items: center; justify-content: center; width: 34px; font-size: 26px; color: #475569; flex: 0 0 34px; }
+  .down { text-align: center; font-size: 26px; color: #475569; line-height: 1.1; margin: 4px 0; }
+  .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+  .decision { background: #fff7ed; border: 2px dashed #ea580c; border-radius: 12px; padding: 10px; text-align: center; font-size: 16px; width: 520px; margin: 0 auto; }
+  .split { display: flex; gap: 22px; margin-top: 6px; }
+  .split > div { flex: 1; }
+  .hit { border-color: #16a34a; background: #f0fdf4; }
+  .miss { border-color: #dc2626; background: #fef2f2; }
+  .tag { font-weight: bold; font-size: 17px; }
+  .hit .tag { color: #15803d; } .miss .tag { color: #b91c1c; }
+  .note { font-size: 14.5px; color: #374151; margin-top: 10px; line-height: 1.7; }
+  .cmp { display: flex; gap: 18px; }
+  .cmp > div { flex: 1; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; background: #fff; }
+  th, td { border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; }
+  th { background: #e2e8f0; }
+  td.good { color: #15803d; font-weight: bold; } td.bad { color: #b91c1c; font-weight: bold; }
+  .cloud { border: 2px solid #f59e0b; border-radius: 12px; padding: 8px; background: #fff; }
+  .cloud-title { text-align: center; font-weight: bold; color: #b45309; margin-bottom: 6px; font-size: 15px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>المشروع ماشي ازاي؟</h1>
+  <div class="sub">Semantic Caching for LLM apps: الكاش بيرجّع إجابة متخزنة لو اتسأل سؤال شبه سؤال قديم &nbsp;|&nbsp; CS489 Phase 2</div>
+
+  <!-- 1: الفكرة -->
+  <div class="sec s1">
+    <h2><span class="num">1</span> الفكرة: ليه أصلاً بنعمل كده؟</h2>
+    <div class="row">
+      <div class="box"><b>المشكلة</b>كل سؤال للـ LLM بياخد حوالي <span class="ltr">0.9</span> ثانية<br>وبيتحاسب عليه فلوس (tokens)</div>
+      <div class="arr">←</div>
+      <div class="box"><b>الملاحظة</b>الناس بتسأل نفس السؤال بصيغ مختلفة<br><small><span class="ltr">"How do I learn Python?"</span> و <span class="ltr">"Best way to learn Python?"</span></small></div>
+      <div class="arr">←</div>
+      <div class="box"><b>الحل: Semantic Cache</b>نخزّن الإجابة، ولو جه سؤال<br><b style="display:inline">معناه</b> قريب نرجّعها من غير ما نكلّم الـ LLM</div>
+    </div>
+  </div>
+
+  <!-- 2: رحلة سؤال -->
+  <div class="sec s2">
+    <h2><span class="num">2</span> رحلة سؤال واحد جوّه السيستم (على EC2)</h2>
+    <div class="row">
+      <div class="box"><b>① المستخدم بيسأل</b>بيبعت السؤال لـ<br><span class="ltr">POST /ask</span> (FastAPI)</div>
+      <div class="arr">←</div>
+      <div class="box"><b>② نحوّل السؤال لأرقام</b>embedding = 384 رقم<br><small>بموديل MiniLM · حوالي <span class="ltr">14 ms</span></small></div>
+      <div class="arr">←</div>
+      <div class="box"><b>③ ندوّر على أقرب سؤال</b>في FAISS (الأسئلة المتخزنة)<br><small>والنتيجة درجة تشابه cosine من 0 لـ 1</small></div>
+    </div>
+    <div class="down">↓</div>
+    <div class="decision"><b>④ القرار:</b> هل التشابه ≥ الـ threshold؟<br>وكمان الأرقام اللي في السؤالين زي بعض؟ <small>(number guard)</small></div>
+    <div class="split">
+      <div>
+        <div class="down">↓ أيوه</div>
+        <div class="box hit"><span class="tag">HIT ✓</span><br>نرجّع الإجابة المتخزنة على طول<br><small>حوالي <span class="ltr">13 ms</span> · من غير أي تكلفة</small></div>
+      </div>
+      <div>
+        <div class="down">↓ لأ</div>
+        <div class="box miss"><span class="tag">MISS ✗</span><br>نسأل الـ LLM ونستنى الإجابة<br><small>حوالي <span class="ltr">914 ms</span> · بفلوس</small><br>وبعدها نخزّن السؤال وإجابته في الكاش</div>
+      </div>
+    </div>
+    <div class="down">↓</div>
+    <div class="box" style="width:520px;margin:0 auto;"><b>⑤ نسجّل الإحصائيات</b>hits وmisses والوقت والفلوس اللي اتوفرت &nbsp;←&nbsp; <span class="ltr">GET /stats</span></div>
+  </div>
+
+  <!-- 3: المشكلة الحقيقية -->
+  <div class="sec s3">
+    <h2><span class="num">3</span> المشكلة الحقيقية: الـ threshold نحطه كام؟</h2>
+    <div class="cmp">
+      <div class="box"><b>threshold واطي (مثلاً <span class="ltr">0.85</span>)</b>hits كتير وتوفير كبير<br>بس فيه إجابات غلط كتير<br><small><span class="ltr">28.9%</span> من الـ hits إجابتها غلط</small></div>
+      <div class="box"><b>مثال على الغلط</b><span class="ltr">"Celsius to Fahrenheit?"</span><br><span class="ltr">"Fahrenheit to Celsius?"</span><br><small>التشابه <span class="ltr">0.995</span>، بس السؤالين عكس بعض!</small></div>
+      <div class="box"><b>threshold عالي (مثلاً <span class="ltr">0.99</span>)</b>آمن وأخطاء قليلة<br>بس الـ hits قليلة جداً<br><small>والتوفير تقريباً مش موجود</small></div>
+    </div>
+    <div class="note">ومفيش رقم واحد ينفع لكل حاجة، لأنه بيختلف حسب الموديل وحسب البيانات. يبقى السؤال: <b>إزاي نختار الرقم بطريقة علمية ونضمن مستوى الخطأ؟</b></div>
+  </div>
+
+  <!-- 4: الطريقة المقترحة -->
+  <div class="sec s4">
+    <h2><span class="num">4</span> الحل بتاعنا: Calibrated Threshold (اختيار الرقم من البيانات)</h2>
+    <div class="row">
+      <div class="box"><b>① نحدد الهدف</b>مثلاً: "مش عايز أكتر من<br><span class="ltr">15%</span> من الـ hits يطلع غلط"</div>
+      <div class="arr">←</div>
+      <div class="box"><b>② نجرّب على validation</b><span class="ltr">9,640</span> سؤال من Quora<br><small>ولكل threshold نحسب نسبة الغلط في الـ hits</small></div>
+      <div class="arr">←</div>
+      <div class="box"><b>③ نحسب أسوأ احتمال</b>الحد الأعلى بثقة <span class="ltr">95%</span><br><small>(Wilson upper bound)</small></div>
+      <div class="arr">←</div>
+      <div class="box"><b>④ نختار الرقم</b>أقل threshold أسوأ احتمال فيه<br>≤ الهدف ← <b style="display:inline"><span class="ltr">τ* = 0.97</span></b></div>
+    </div>
+    <div class="down">↓</div>
+    <div class="box" style="width:640px;margin:0 auto;"><b>⑤ نختبره على بيانات جديدة خالص (test)</b><span class="ltr">18,740</span> سؤال: الغلط طلع <b style="display:inline;color:#15803d"><span class="ltr">9.8%</span></b> (أقل من الـ <span class="ltr">15%</span>) ✓<br><small>والوعد اتحقق في 6 حالات من 7</small></div>
+  </div>
+
+  <!-- 5: على السحابة -->
+  <div class="sec s5">
+    <h2><span class="num">5</span> كل ده اتعمل على AWS ازاي؟</h2>
+    <div class="row">
+      <div class="box"><b>Quora</b><span class="ltr">404,290</span> زوج أسئلة<br><small>(البيانات الخام)</small></div>
+      <div class="arr">←</div>
+      <div class="box"><b>S3 (raw/)</b>نخزّن البيانات<br>على السحابة</div>
+      <div class="arr">←</div>
+      <div class="box" style="flex:2.4;border-color:#7c3aed"><b>EC2 بيشغّل الـ pipeline</b>tests ← تجهيز البيانات ← embeddings بموديلين<br>← التجارب ← الرسومات<br><small>(كله حوالي 24 دقيقة · <span class="ltr">38</span> test نجحوا)</small></div>
+      <div class="arr">←</div>
+      <div class="box"><b>S3 (results/)</b>النتائج والرسومات<br>والـ logs</div>
+    </div>
+    <div class="down">↓ وفي العرض</div>
+    <div class="box" style="width:700px;margin:0 auto;"><b>Live demo</b>اللابتوب بيبعت أسئلة للـ API على EC2 ← نشوف HIT وMISS قدامنا<br><small>ونقدر نبدّل بين static و proposed وقت العرض</small></div>
+  </div>
+
+  <!-- 6: النتيجة -->
+  <div class="sec" style="border-color:#334155">
+    <h2><span class="num" style="background:#334155">6</span> النتيجة في سطرين</h2>
+    <table>
+      <tr><th></th><th>Static <span class="ltr">0.85</span> (الطريقة العادية)</th><th>Proposed <span class="ltr">τ*=0.97</span> (طريقتنا)</th></tr>
+      <tr><td>نسبة الغلط في الـ hits</td><td class="bad"><span class="ltr">28.9%</span></td><td class="good"><span class="ltr">9.8%</span></td></tr>
+      <tr><td>من كل الأسئلة، قد إيه رجّعنا فيها إجابة غلط</td><td class="bad"><span class="ltr">6.12%</span></td><td class="good"><span class="ltr">0.36%</span></td></tr>
+      <tr><td>Hit rate (قد إيه الكاش اشتغل)</td><td><span class="ltr">21.2%</span></td><td><span class="ltr">3.7%</span></td></tr>
+    </table>
+    <div class="note"><b>الخلاصة:</b> طريقتنا بتوفّر أقل، بس أخطاءها أقل بكتير، ومستوى الخطأ متحدد ومضمون من الأول بدل ما يبقى تخمين.</div>
+  </div>
+</div>
+</body>
+</html>

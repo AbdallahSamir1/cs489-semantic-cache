@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>طريقتنا: Calibrated Threshold بمثال وأرقام</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; font-family: "Segoe UI", Tahoma, Arial, sans-serif; color: #1f2937; }
+  .page { width: 1100px; margin: 0 auto; padding: 26px 36px 30px; }
+  h1 { text-align: center; font-size: 29px; margin: 0 0 4px; color: #065f46; }
+  .sub { text-align: center; color: #6b7280; font-size: 15px; margin-bottom: 20px; }
+  .sec { border: 2px solid #d1d5db; border-radius: 16px; padding: 14px 18px 16px; margin-bottom: 18px; }
+  .sec h2 { margin: 0 0 10px; font-size: 20px; display: flex; align-items: center; gap: 10px; }
+  .num { display: inline-flex; width: 30px; height: 30px; border-radius: 50%; color: #fff; align-items: center; justify-content: center; font-size: 16px; background: #059669; flex: 0 0 30px; }
+  .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+  .row { display: flex; gap: 14px; }
+  .row > div { flex: 1; }
+  .box { background: #fff; border: 2px solid #94a3b8; border-radius: 12px; padding: 10px 12px; text-align: center; font-size: 15px; line-height: 1.6; }
+  .box b { display: block; font-size: 16px; }
+  .ok { border-color: #16a34a; background: #f0fdf4; }
+  .no { border-color: #dc2626; background: #fef2f2; }
+  .warn { border-color: #d97706; background: #fffbeb; }
+  .q { font-size: 14px; color: #334155; direction: ltr; unicode-bidi: isolate; display: block; }
+  .sim { font-weight: bold; font-size: 17px; }
+  .note { font-size: 14.5px; line-height: 1.75; color: #374151; margin-top: 8px; }
+  .big { font-size: 22px; font-weight: bold; color: #065f46; }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; background: #fff; }
+  th, td { border: 1px solid #cbd5e1; padding: 5px 7px; text-align: center; }
+  th { background: #e2e8f0; }
+  tr.pick td { background: #dcfce7; font-weight: bold; }
+  tr.base td { background: #fee2e2; }
+  .barcell { width: 330px; padding: 4px 8px; }
+  .bar { position: relative; height: 18px; background: #f1f5f9; border-radius: 4px; direction: ltr; }
+  .bar .obs { position: absolute; left: 0; top: 0; height: 100%; background: #60a5fa; border-radius: 4px 0 0 4px; }
+  .bar .ub  { position: absolute; top: 3px; height: 12px; background: #f59e0b; opacity: .85; }
+  .bar .line { position: absolute; top: -3px; width: 2px; height: 24px; background: #dc2626; }
+  .legend { font-size: 13.5px; color: #475569; margin-top: 6px; display: flex; gap: 18px; justify-content: center; }
+  .sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: middle; margin-left: 4px; }
+  .pass { color: #15803d; font-weight: bold; } .fail { color: #b91c1c; }
+  .arrow { text-align: center; font-size: 24px; color: #475569; margin: 2px 0; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>طريقتنا: Calibrated Threshold</h1>
+  <div class="sub">بدل ما نخمّن الـ threshold، بنحسبه من البيانات بحيث نسبة الغلط ما تعدّيش حد إحنا اللي بنحدده &nbsp;|&nbsp; كل الأرقام دي حقيقية من التجارب على EC2 (موديل MiniLM)</div>
+
+  <!-- 0 -->
+  <div class="sec">
+    <h2><span class="num">0</span> الأول: يعني إيه hit "صح" وhit "غلط"؟ <small style="font-weight:normal;color:#6b7280;font-size:14px">(من الـ live demo على EC2)</small></h2>
+    <div class="row">
+      <div class="box ok"><b>Hit صح ✓</b>
+        <span class="q">"What is the capital of France?"</span>
+        <span class="q">"Which city is the capital of France?"</span>
+        التشابه <span class="sim ltr">0.94</span> · نفس المعنى، فالإجابة المحفوظة تنفع</div>
+      <div class="box no"><b>Hit غلط ✗</b>
+        <span class="q">"How do I convert Celsius to Fahrenheit?"</span>
+        <span class="q">"How do I convert Fahrenheit to Celsius?"</span>
+        التشابه <span class="sim ltr">0.995</span> · بس المعنى عكس بعض، فالإجابة غلط!</div>
+    </div>
+    <div class="note">بيانات Quora فيها <b>labels</b> بتقول أنهي أسئلة معناها واحد (duplicates). فإحنا نقدر نعدّ: كل hit رجّع إجابة سؤال من مجموعة تانية، يبقى hit غلط.</div>
+  </div>
+
+  <!-- 1 -->
+  <div class="sec">
+    <h2><span class="num">1</span> نحدد الهدف</h2>
+    <div class="box warn" style="font-size:17px">"من كل الإجابات اللي بترجع من الكاش، مش عايز أكتر من <span class="big ltr">15%</span> تطلع غلط"</div>
+    <div class="note">الرقم ده إحنا اللي بنختاره (جرّبنا كمان <span class="ltr">5%</span> و<span class="ltr">10%</span> و<span class="ltr">20%</span> و<span class="ltr">30%</span>).</div>
+  </div>
+
+  <!-- 2 -->
+  <div class="sec">
+    <h2><span class="num">2</span> نشغّل الكاش على بيانات validation ونعدّ لكل threshold</h2>
+    <div class="note" style="margin-top:0">عندنا <b class="ltr" style="display:inline">9,640</b> سؤال (validation). شغّلنا الكاش بكل threshold، وعدّينا الـ hits والغلط فيها:</div>
+    <table>
+      <tr><th>threshold</th><th>hits</th><th>منهم غلط</th><th>نسبة الغلط اللي ظهرت</th><th>أسوأ احتمال (Wilson <span class="ltr">95%</span>)</th><th class="barcell">شكلها جنب الهدف (الخط الأحمر = <span class="ltr">15%</span>)</th><th>≤ <span class="ltr">15%</span>؟</th></tr>
+      <tr class="base"><td>0.85</td><td>1,847</td><td>513</td><td><span class="ltr">27.8%</span></td><td><span class="ltr">29.9%</span></td><td class="barcell"><div class="bar"><div class="obs" style="width:69.5%"></div><div class="ub" style="left:69.5%;width:5.3%"></div><div class="line" style="left:37.5%"></div></div></td><td class="fail">لأ ✗</td></tr>
+      <tr><td>0.90</td><td>1,186</td><td>233</td><td><span class="ltr">19.6%</span></td><td><span class="ltr">22.0%</span></td><td class="barcell"><div class="bar"><div class="obs" style="width:49%"></div><div class="ub" style="left:49%;width:6%"></div><div class="line" style="left:37.5%"></div></div></td><td class="fail">لأ ✗</td></tr>
+      <tr><td>0.93</td><td>836</td><td>128</td><td><span class="ltr">15.3%</span></td><td><span class="ltr">17.9%</span></td><td class="barcell"><div class="bar"><div class="obs" style="width:38.3%"></div><div class="ub" style="left:38.3%;width:6.5%"></div><div class="line" style="left:37.5%"></div></div></td><td class="fail">لأ ✗</td></tr>
+      <tr><td>0.95</td><td>588</td><td>80</td><td><span class="ltr">13.6%</span></td><td><span class="ltr">16.6%</span></td><td class="barcell"><div class="bar"><div class="obs" style="width:34%"></div><div class="ub" style="left:34%;width:7.5%"></div><div class="line" style="left:37.5%"></div></div></td><td class="fail">لأ ✗</td></tr>
+      <tr><td>0.96</td><td>465</td><td>56</td><td><span class="ltr">12.0%</span></td><td><span class="ltr">15.3%</span></td><td class="barcell"><div class="bar"><div class="obs" style="width:30%"></div><div class="ub" style="left:30%;width:8.3%"></div><div class="line" style="left:37.5%"></div></div></td><td class="fail">لأ ✗ (بفرق بسيط)</td></tr>
+      <tr class="pick"><td>0.97</td><td>342</td><td>38</td><td><span class="ltr">11.1%</span></td><td><span class="ltr">14.9%</span></td><td class="barcell"><div class="bar"><div class="obs" style="width:27.8%"></div><div class="ub" style="left:27.8%;width:9.5%"></div><div class="line" style="left:37.5%"></div></div></td><td class="pass">أيوه ✓ ← أول واحد</td></tr>
+      <tr><td>0.98</td><td>211</td><td>16</td><td><span class="ltr">7.6%</span></td><td><span class="ltr">12.0%</span></td><td class="barcell"><div class="bar"><div class="obs" style="width:19%"></div><div class="ub" style="left:19%;width:11%"></div><div class="line" style="left:37.5%"></div></div></td><td class="pass">أيوه ✓</td></tr>
+      <tr><td>0.99</td><td>110</td><td>6</td><td><span class="ltr">5.5%</span></td><td><span class="ltr">11.4%</span></td><td class="barcell"><div class="bar"><div class="obs" style="width:13.8%"></div><div class="ub" style="left:13.8%;width:14.7%"></div><div class="line" style="left:37.5%"></div></div></td><td class="pass">أيوه ✓</td></tr>
+    </table>
+    <div class="legend"><span><span class="sw" style="background:#60a5fa"></span>الغلط اللي ظهر</span><span><span class="sw" style="background:#f59e0b"></span>الزيادة لحد أسوأ احتمال</span><span><span class="sw" style="background:#dc2626"></span>الهدف 15%</span><span>(محور الأعمدة من 0% لـ 40%)</span></div>
+  </div>
+
+  <!-- 3 -->
+  <div class="sec">
+    <h2><span class="num">3</span> ليه بنبص على "أسوأ احتمال" مش على النسبة اللي ظهرت؟</h2>
+    <div class="row">
+      <div class="box warn"><b>threshold <span class="ltr">0.998</span></b>12 hit، منهم 1 غلط = <b style="display:inline"><span class="ltr">8.3%</span></b><br>شكلها حلوة، بس دي عينة صغيرة جداً<br>أسوأ احتمال = <b style="display:inline;color:#b91c1c"><span class="ltr">35.4%</span></b> ✗</div>
+      <div class="box warn"><b>threshold <span class="ltr">0.995</span></b>58 hit، منهم 3 غلط = <b style="display:inline"><span class="ltr">5.2%</span></b><br>برضو عينة صغيرة<br>أسوأ احتمال = <b style="display:inline"><span class="ltr">14.1%</span></b></div>
+      <div class="box ok"><b>threshold <span class="ltr">0.97</span></b>342 hit، منهم 38 غلط = <b style="display:inline"><span class="ltr">11.1%</span></b><br>عينة كبيرة، فبنثق فيها أكتر<br>أسوأ احتمال = <b style="display:inline;color:#15803d"><span class="ltr">14.9%</span></b> ✓</div>
+    </div>
+    <div class="note">زي ما ترمي عملة 3 مرات وتطلع "صورة" 3 مرات: مش معناها إن العملة دايماً صورة. Wilson interval بيقول: <b>"بعدد العينات ده، النسبة الحقيقية ممكن توصل لحد كام؟"</b> وكل ما العينة تكبر، أسوأ احتمال يقرّب من اللي ظهر. وبنشترط على الأقل 30 hit عشان الحساب يبقى له معنى.</div>
+  </div>
+
+  <!-- 4 -->
+  <div class="sec">
+    <h2><span class="num">4</span> ليه اخترنا 0.97 بالذات، مش 0.99 اللي أأمن؟</h2>
+    <div class="row">
+      <div class="box ok"><b><span class="ltr">0.97</span> ← اخترناه ✓</b>أسوأ احتمال <span class="ltr">14.9%</span> (جوّه الهدف)<br>و<b style="display:inline">342</b> hit (يعني توفير أكتر)</div>
+      <div class="box"><b><span class="ltr">0.99</span></b>أسوأ احتمال <span class="ltr">11.4%</span> (جوّه الهدف برضو)<br>بس <b style="display:inline">110</b> hit بس (توفير أقل بكتير)</div>
+    </div>
+    <div class="note"><b>القاعدة:</b> من كل الأرقام اللي بتحقق الهدف، بناخد <b>أقلّهم</b>، لأن كل ما الـ threshold يقل الـ hits تزيد والتوفير يزيد. يعني بناخد أكبر توفير ممكن من غير ما نكسر الوعد.</div>
+  </div>
+
+  <!-- 5 -->
+  <div class="sec">
+    <h2><span class="num">5</span> الإضافة الصغيرة: Number guard <small style="font-weight:normal;color:#6b7280;font-size:14px">(مثال توضيحي)</small></h2>
+    <div class="row">
+      <div class="box no"><span class="q">"I am 18 years old, can I get a credit card?"</span><span class="q">"I am 21 years old, can I get a credit card?"</span>تشابه عالي جداً، بس الأرقام مختلفة (18 ≠ 21)</div>
+      <div class="box ok" style="flex:.6"><b>القرار</b>نرفض الـ hit ونسأل الـ LLM<br><small>(تأثيره صغير، بس ما بيزوّدش أخطاء أبداً)</small></div>
+    </div>
+  </div>
+
+  <!-- 6 -->
+  <div class="sec" style="border-color:#065f46">
+    <h2><span class="num" style="background:#065f46">6</span> الامتحان الحقيقي: نجرّب 0.97 على بيانات جديدة خالص (test)</h2>
+    <div class="note" style="margin-top:0"><b class="ltr" style="display:inline">18,740</b> سؤال الكاش ما شافهمش وقت ما كنا بنختار الرقم:</div>
+    <table>
+      <tr><th></th><th>Static <span class="ltr">0.85</span> (التخمين)</th><th>Proposed <span class="ltr">0.97</span> (طريقتنا)</th></tr>
+      <tr><td>عدد الـ hits</td><td>3,965</td><td>686</td></tr>
+      <tr><td>منهم غلط (تقريباً)</td><td style="color:#b91c1c;font-weight:bold"><span class="ltr">~1,146</span></td><td style="color:#15803d;font-weight:bold"><span class="ltr">~67</span></td></tr>
+      <tr><td>نسبة الغلط في الـ hits</td><td style="color:#b91c1c;font-weight:bold"><span class="ltr">28.9%</span></td><td style="color:#15803d;font-weight:bold"><span class="ltr">9.8%</span> (أقل من الهدف <span class="ltr">15%</span> ✓)</td></tr>
+      <tr><td>الفلوس اللي اتوفرت (من <span class="ltr">$2.88</span>)</td><td><span class="ltr">$0.61</span></td><td><span class="ltr">$0.10</span></td></tr>
+    </table>
+    <div class="note"><b>الخلاصة:</b> طريقتنا وعدت بأقل من <span class="ltr">15%</span> غلط، وعلى بيانات جديدة طلعت <span class="ltr">9.8%</span>. يعني الوعد اتحقق، والإجابات الغلط قلّت من حوالي 1,146 لحوالي 67. <b>التمن:</b> التوفير أقل، لأننا بقينا نرجّع من الكاش بس لما نكون متأكدين.</div>
+  </div>
+</div>
+</body>
+</html>
