@@ -1,0 +1,30 @@
+# Only the code, results and report sources are published. Everything else stays local.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/cache-project/
+!/report/
+
+# never publish
+*.pem
+*credentials*
+*.csv.bak
+.env
+
+# generated or large
+__pycache__/
+.pytest_cache/
+*.pyc
+*.npy
+node_modules/
+cache-project/data/*
+!cache-project/data/.gitkeep
+!cache-project/data/quora_meta.json
+!cache-project/data/embeddings/
+cache-project/data/embeddings/**/*.npy
+
+# report outputs carry student IDs: submitted directly, not published
+report/team.json
+report/*.docx
+report/*.pdf

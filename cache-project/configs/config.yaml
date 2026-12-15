@@ -1,0 +1,38 @@
+# Every setting lives here. Nothing is hard coded in the source.
+# Override the file location with the CACHE_CONFIG environment variable.
+
+embedder:
+  type: sentence_transformer        # sentence_transformer | hashing (tests only)
+  model: sentence-transformers/all-MiniLM-L6-v2
+  device: cpu
+  batch_size: 64
+
+cache:
+  strategy: static                  # none | exact | static | (anything a plugin registers)
+  threshold: 0.85                   # used by "static" and "proposed"
+  guard: true                       # "proposed" only: refuse a hit when the two questions contain different numbers
+  plugins: ["src.cache.proposed"]   # registers "proposed"; switch live with POST /strategy {"strategy": "proposed", "threshold": 0.97}
+
+llm:
+  backend: replay                   # replay | anthropic | openai
+  max_spend_usd: 2.0                # hard cap for real backends. Set it BEFORE using a paid API.
+  pricing:                          # USD per 1M tokens. PLACEHOLDERS: copy the provider's current price list.
+    input_per_million: 0.0
+    output_per_million: 0.0
+  replay:
+    latency_file: data/llm_latency.json   # written by scripts/measure_llm.py (optional)
+    default_latency_ms: 900
+    default_output_tokens: 120
+    sleep: true                     # false = report the latency without waiting (use for big sweeps)
+    seed: 0
+  anthropic:
+    model: claude-haiku-5-5
+    max_tokens: 300
+  openai:
+    model: gpt-4o-mini
+    max_tokens: 300
+
+service:
+  host: 0.0.0.0
+  port: 8000
+  max_query_chars: 2000

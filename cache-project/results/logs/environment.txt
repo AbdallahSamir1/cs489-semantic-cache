@@ -1,0 +1,20 @@
+date_utc: 2026-12-15T17:23:11Z
+instance_id: i-034bc3b291c0fe8c5
+instance_type: c7i-flex.large
+az: us-east-1b
+cpus: 2
+Mem:           3.7Gi       912Mi       319Mi       2.9Mi       2.8Gi       2.8Gi
+os: Ubuntu 24.04.5 LTS
+Python 3.12.3
+boto3==1.45.0
+faiss-cpu==1.16.1
+fastapi==0.168.1
+matplotlib==3.11.2
+numpy==2.5.5
+pandas==3.1.2
+PyYAML==6.0.5
+scikit-learn==1.10.0
+sentence-transformers==6.3.0
+torch==2.15.0+cpu
+transformers==5.27.1
+uvicorn==0.57.0

@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" font-family="Arial, Helvetica, sans-serif" xmlns:c2pa="http://c2pa.org/manifest">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#495057"/></marker>
+  </defs>
+  <rect width="960" height="520" fill="#ffffff"/>
+  <text x="480" y="30" text-anchor="middle" font-size="18" font-weight="bold" fill="#212529">Semantic cache for an LLM application on AWS</text>
+
+  <!-- AWS region box -->
+  <rect x="190" y="52" width="560" height="440" rx="10" fill="#fff8f0" stroke="#e8590c" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="205" y="74" font-size="13" font-weight="bold" fill="#e8590c">AWS us-east-1 (one EC2 instance, one S3 bucket)</text>
+
+  <!-- Client -->
+  <rect x="20" y="215" width="130" height="60" rx="8" fill="#e7f5ff" stroke="#1971c2" stroke-width="2"/>
+  <text x="85" y="242" text-anchor="middle" font-size="14" font-weight="bold" fill="#1971c2">Client</text>
+  <text x="85" y="260" text-anchor="middle" font-size="11" fill="#495057">demo.py / curl / app</text>
+
+  <!-- EC2 -->
+  <rect x="215" y="95" width="320" height="330" rx="8" fill="#ffffff" stroke="#495057" stroke-width="2"/>
+  <text x="375" y="118" text-anchor="middle" font-size="14" font-weight="bold" fill="#212529">EC2 c7i-flex.large (Ubuntu 24.04)</text>
+  <text x="375" y="135" text-anchor="middle" font-size="11" fill="#868e96">FastAPI + uvicorn, port 8000, own IP only</text>
+
+  <rect x="240" y="150" width="270" height="48" rx="6" fill="#f1f3f5" stroke="#868e96"/>
+  <text x="375" y="170" text-anchor="middle" font-size="13" font-weight="bold">1. Embedder</text>
+  <text x="375" y="187" text-anchor="middle" font-size="11" fill="#495057">MiniLM / bge-small, CPU</text>
+
+  <rect x="240" y="218" width="270" height="62" rx="6" fill="#fff4e6" stroke="#e8590c" stroke-width="2"/>
+  <text x="375" y="238" text-anchor="middle" font-size="13" font-weight="bold">2. Cache strategy</text>
+  <text x="375" y="255" text-anchor="middle" font-size="11" fill="#495057">FAISS index; none | exact | static | proposed</text>
+  <text x="375" y="271" text-anchor="middle" font-size="11" fill="#495057">hit if cosine &gt;= calibrated threshold</text>
+
+  <rect x="240" y="300" width="270" height="48" rx="6" fill="#f1f3f5" stroke="#868e96"/>
+  <text x="375" y="320" text-anchor="middle" font-size="13" font-weight="bold">3. LLM backend</text>
+  <text x="375" y="337" text-anchor="middle" font-size="11" fill="#495057">miss only; spend cap enforced</text>
+
+  <rect x="240" y="365" width="270" height="44" rx="6" fill="#f1f3f5" stroke="#868e96"/>
+  <text x="375" y="385" text-anchor="middle" font-size="13" font-weight="bold">/stats  /reset  /strategy</text>
+  <text x="375" y="401" text-anchor="middle" font-size="11" fill="#495057">hit rate, cost saved, p50 / p95</text>
+
+  <!-- S3 -->
+  <rect x="590" y="130" width="140" height="150" rx="8" fill="#ebfbee" stroke="#2b8a3e" stroke-width="2"/>
+  <text x="660" y="155" text-anchor="middle" font-size="14" font-weight="bold" fill="#2b8a3e">S3 bucket</text>
+  <text x="660" y="180" text-anchor="middle" font-size="11" fill="#495057">raw/ (Quora parquet)</text>
+  <text x="660" y="198" text-anchor="middle" font-size="11" fill="#495057">processed/ (val, test csv)</text>
+  <text x="660" y="216" text-anchor="middle" font-size="11" fill="#495057">embeddings/, results/</text>
+  <text x="660" y="240" text-anchor="middle" font-size="10" fill="#868e96">IAM role semcache-ec2-role</text>
+  <text x="660" y="254" text-anchor="middle" font-size="10" fill="#868e96">no keys on disk</text>
+
+  <!-- Experiments -->
+  <rect x="590" y="360" width="140" height="100" rx="8" fill="#f3f0ff" stroke="#6741d9" stroke-width="2"/>
+  <text x="660" y="385" text-anchor="middle" font-size="14" font-weight="bold" fill="#6741d9">Experiments</text>
+  <text x="660" y="407" text-anchor="middle" font-size="11" fill="#495057">run_experiments.py</text>
+  <text x="660" y="424" text-anchor="middle" font-size="11" fill="#495057">same EC2 instance</text>
+  <text x="660" y="441" text-anchor="middle" font-size="11" fill="#495057">reads / writes S3</text>
+
+  <!-- External LLM -->
+  <rect x="800" y="300" width="140" height="68" rx="8" fill="#fff5f5" stroke="#c92a2a" stroke-width="2"/>
+  <text x="870" y="327" text-anchor="middle" font-size="14" font-weight="bold" fill="#c92a2a">LLM API</text>
+  <text x="870" y="346" text-anchor="middle" font-size="11" fill="#495057">replay (simulated) now;</text>
+  <text x="870" y="360" text-anchor="middle" font-size="10" fill="#868e96">Anthropic / OpenAI ready</text>
+
+  <!-- arrows -->
+  <path d="M150 245 H213" stroke="#495057" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <text x="182" y="238" text-anchor="middle" font-size="9" fill="#495057">POST /ask</text>
+  <path d="M213 262 H150" stroke="#495057" stroke-width="2" fill="none" marker-end="url(#a)" stroke-dasharray="4 3"/>
+  <text x="182" y="277" text-anchor="middle" font-size="9" fill="#495057">answer</text>
+
+  <path d="M375 198 V216" stroke="#495057" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <path d="M375 280 V298" stroke="#495057" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <text x="385" y="293" font-size="10" fill="#c92a2a">miss</text>
+  
+
+  <path d="M510 324 H798" stroke="#c92a2a" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  
+  <text x="665" y="316" text-anchor="middle" font-size="10" fill="#c92a2a">call on miss only</text>
+
+  <path d="M590 205 H535" stroke="#2b8a3e" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <text x="562" y="198" text-anchor="middle" font-size="10" fill="#2b8a3e">load</text>
+  
+
+  <text x="480" y="512" text-anchor="middle" font-size="12" fill="#495057">Hit path: embed (~6 ms) + lookup, no LLM call.  Miss path: one LLM call, then the answer is stored.  Experiments read and write S3.</text>
+</svg>

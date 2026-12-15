@@ -1,0 +1,19 @@
+{
+  "seed": 42,
+  "dup_frac": 0.4,
+  "source": "sentence-transformers/quora-duplicates",
+  "n_pairs": 404290,
+  "n_questions": 537362,
+  "splits": {
+    "val": {
+      "n_queries": 9640,
+      "oracle_hit_rate": 0.2357,
+      "n_clusters": 7368
+    },
+    "test": {
+      "n_queries": 18740,
+      "oracle_hit_rate": 0.239,
+      "n_clusters": 14262
+    }
+  }
+}

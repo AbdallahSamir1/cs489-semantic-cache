@@ -1,0 +1,7 @@
+194 queries, best possible hit rate 0.758
+{'strategy': 'static', 'threshold': '0.85', 'workers': 1, 'n': 194, 'oracle_hit_rate': 0.758, 'wall_s': 108.2, 'throughput_rps': 1.79, 'client_p50_ms': 914.2, 'client_p95_ms': 918.0, 'hit_rate': 0.3969, 'llm_calls': 117, 'hit_p50_ms': 12.87, 'miss_p50_ms': 913.63}
+{'strategy': 'static', 'threshold': '0.85', 'workers': 4, 'n': 194, 'oracle_hit_rate': 0.758, 'wall_s': 28.2, 'throughput_rps': 6.87, 'client_p50_ms': 914.3, 'client_p95_ms': 948.1, 'hit_rate': 0.3969, 'llm_calls': 117, 'hit_p50_ms': 13.22, 'miss_p50_ms': 932.19}
+{'strategy': 'proposed', 'threshold': '0.97', 'workers': 1, 'n': 194, 'oracle_hit_rate': 0.758, 'wall_s': 164.3, 'throughput_rps': 1.18, 'client_p50_ms': 916.0, 'client_p95_ms': 918.3, 'hit_rate': 0.0773, 'llm_calls': 179, 'hit_p50_ms': 13.68, 'miss_p50_ms': 914.07}
+{'strategy': 'proposed', 'threshold': '0.97', 'workers': 4, 'n': 194, 'oracle_hit_rate': 0.758, 'wall_s': 42.3, 'throughput_rps': 4.59, 'client_p50_ms': 936.2, 'client_p95_ms': 951.5, 'hit_rate': 0.0773, 'llm_calls': 179, 'hit_p50_ms': 19.99, 'miss_p50_ms': 933.17}
+saved /home/ubuntu/cache-project/results/load_test.csv
+LOADDONE

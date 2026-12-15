@@ -1,0 +1,14 @@
+{
+  "val": {
+    "n": 9640,
+    "total_s": 106.7,
+    "ms_per_query_batched": 11.07
+  },
+  "test": {
+    "n": 18740,
+    "total_s": 179.7,
+    "ms_per_query_batched": 9.59
+  },
+  "single_query_ms": 25.84,
+  "dim": 384
+}

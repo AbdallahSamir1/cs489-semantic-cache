@@ -1,0 +1,35 @@
+# run from the laptop against the public IP, 2026-12-15T17:48:23Z
+strategy: {'name': 'proposed', 'threshold': 0.97, 'guard': True}
+scenario        hit    score   total ms  llm ms   query
+1. miss         False  0.0     912.36    900.0    What is the capital of France?
+2. exact repeat True   1.0     12.26     0.0      What is the capital of France?
+3. paraphrase   False  0.9416  912.44    900.0    Which city is the capital of France?
+4. near-miss    False  0.6632  912.11    900.0    What is the capital of Germany?
+5a. seed        False  0.2384  915.39    900.0    How do I convert Celsius to Fahrenheit?
+5b. wrong-way   True   0.9953  14.63     0.0      How do I convert Fahrenheit to Celsius?
+
+stats: {
+  "strategy": {
+    "name": "proposed",
+    "threshold": 0.97,
+    "guard": true
+  },
+  "cache_size": 4,
+  "requests": 6,
+  "hits": 2,
+  "misses": 4,
+  "hit_rate": 0.3333,
+  "llm_backend": "replay",
+  "llm_calls_total": 11,
+  "spent_usd": 0.0,
+  "saved_usd": 0.0,
+  "llm_spend_cap_usd": 2.0,
+  "latency_ms": {
+    "hit_p50": 13.44,
+    "hit_p95": 14.51,
+    "miss_p50": 912.4,
+    "miss_p95": 914.94
+  }
+}
+
+RESULT: reported only (expected hits were measured for static 0.85)

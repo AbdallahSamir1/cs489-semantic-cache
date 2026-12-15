@@ -1,0 +1,49 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/ubuntu/venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/ubuntu/cache-project
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 38 items
+
+tests/test_cache.py::test_index_returns_best_first PASSED                [  2%]
+tests/test_cache.py::test_index_empty_and_reset PASSED                   [  5%]
+tests/test_cache.py::test_index_numpy_fallback_matches_faiss PASSED      [  7%]
+tests/test_cache.py::test_index_grows_past_initial_buffer PASSED         [ 10%]
+tests/test_cache.py::test_index_rejects_wrong_dim PASSED                 [ 13%]
+tests/test_cache.py::test_no_cache_never_hits PASSED                     [ 15%]
+tests/test_cache.py::test_exact_match_uses_text PASSED                   [ 18%]
+tests/test_cache.py::test_exact_match_vector_fallback PASSED             [ 21%]
+tests/test_cache.py::test_static_threshold_boundaries PASSED             [ 23%]
+tests/test_cache.py::test_threshold_is_inclusive PASSED                  [ 26%]
+tests/test_cache.py::test_static_reset_and_len PASSED                    [ 28%]
+tests/test_cache.py::test_static_rejects_bad_threshold PASSED            [ 31%]
+tests/test_cache.py::test_registry PASSED                                [ 34%]
+tests/test_proposed.py::test_wilson_upper_known_values PASSED            [ 36%]
+tests/test_proposed.py::test_calibrate_picks_lowest_feasible PASSED      [ 39%]
+tests/test_proposed.py::test_calibrate_skips_thresholds_with_too_few_hits PASSED [ 42%]
+tests/test_proposed.py::test_numbers_guard PASSED                        [ 44%]
+tests/test_proposed.py::test_guard_blocks_hit_only_when_enabled PASSED   [ 47%]
+tests/test_proposed.py::test_registered_in_registry PASSED               [ 50%]
+tests/test_proposed.py::test_harness_counts_hits_and_wrong_hits PASSED   [ 52%]
+tests/test_proposed.py::test_harness_no_cache_calls_llm_every_time PASSED [ 55%]
+tests/test_real_model.py::test_embedding_shape_and_norm PASSED           [ 57%]
+tests/test_real_model.py::test_demo_paraphrase_hits_at_085 PASSED        [ 60%]
+tests/test_real_model.py::test_demo_near_miss_does_not_hit_at_085 PASSED [ 63%]
+tests/test_real_model.py::test_known_failure_case_is_a_false_hit PASSED  [ 65%]
+tests/test_real_model.py::test_end_to_end_demo_sequence PASSED           [ 68%]
+tests/test_service.py::test_health PASSED                                [ 71%]
+tests/test_service.py::test_miss_then_exact_then_paraphrase PASSED       [ 73%]
+tests/test_service.py::test_unrelated_query_misses PASSED                [ 76%]
+tests/test_service.py::test_stats PASSED                                 [ 78%]
+tests/test_service.py::test_reset PASSED                                 [ 81%]
+tests/test_service.py::test_switch_strategy PASSED                       [ 84%]
+tests/test_service.py::test_input_validation PASSED                      [ 86%]
+tests/test_service.py::test_warm_is_free PASSED                          [ 89%]
+tests/test_service.py::test_spend_cap_returns_503 PASSED                 [ 92%]
+tests/test_service.py::test_llm_error_returns_502 PASSED                 [ 94%]
+tests/test_service.py::test_replay_llm_uses_measured_latency PASSED      [ 97%]
+tests/test_service.py::test_budget_exceeded_raises PASSED                [100%]
+
+============================== 38 passed in 5.66s ==============================

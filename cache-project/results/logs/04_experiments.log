@@ -1,0 +1,51 @@
+== all-MiniLM-L6-v2
+  all-MiniLM-L6-v2     none             thr=None  hit=0.000 err=0.000 p95=1477ms cost=$2.88
+  all-MiniLM-L6-v2     exact            thr=None  hit=0.000 err=0.125 p95=1477ms cost=$2.88
+  all-MiniLM-L6-v2     static           thr=0.5   hit=0.680 err=0.833 p95=1225ms cost=$0.92
+  all-MiniLM-L6-v2     static           thr=0.6   hit=0.523 err=0.694 p95=1325ms cost=$1.38
+  all-MiniLM-L6-v2     static           thr=0.7   hit=0.397 err=0.528 p95=1384ms cost=$1.74
+  all-MiniLM-L6-v2     static           thr=0.75  hit=0.336 err=0.448 p95=1399ms cost=$1.91
+  all-MiniLM-L6-v2     static           thr=0.8   hit=0.277 err=0.361 p95=1420ms cost=$2.08
+  all-MiniLM-L6-v2     static           thr=0.85  hit=0.212 err=0.289 p95=1445ms cost=$2.27
+  all-MiniLM-L6-v2     static           thr=0.88  hit=0.170 err=0.247 p95=1455ms cost=$2.39
+  all-MiniLM-L6-v2     static           thr=0.9   hit=0.141 err=0.217 p95=1461ms cost=$2.48
+  all-MiniLM-L6-v2     static           thr=0.92  hit=0.110 err=0.183 p95=1470ms cost=$2.56
+  all-MiniLM-L6-v2     static           thr=0.94  hit=0.078 err=0.145 p95=1478ms cost=$2.66
+  all-MiniLM-L6-v2     static           thr=0.96  hit=0.050 err=0.115 p95=1484ms cost=$2.74
+  all-MiniLM-L6-v2     static           thr=0.98  hit=0.025 err=0.087 p95=1490ms cost=$2.81
+  all-MiniLM-L6-v2 guard=False target=0.05: no threshold meets the target on validation
+  all-MiniLM-L6-v2 guard=False target=0.1: no threshold meets the target on validation
+  all-MiniLM-L6-v2     proposed         thr=0.98  hit=0.025 err=0.087 p95=1490ms cost=$2.81
+  all-MiniLM-L6-v2     proposed         thr=0.93  hit=0.095 err=0.163 p95=1473ms cost=$2.61
+  all-MiniLM-L6-v2     proposed         thr=0.86  hit=0.199 err=0.279 p95=1449ms cost=$2.31
+  all-MiniLM-L6-v2 guard=True target=0.05: no threshold meets the target on validation
+  all-MiniLM-L6-v2 guard=True target=0.1: no threshold meets the target on validation
+  all-MiniLM-L6-v2     proposed+guard   thr=0.97  hit=0.037 err=0.098 p95=1488ms cost=$2.78
+  all-MiniLM-L6-v2     proposed+guard   thr=0.92  hit=0.106 err=0.174 p95=1471ms cost=$2.58
+  all-MiniLM-L6-v2     proposed+guard   thr=0.85  hit=0.201 err=0.280 p95=1448ms cost=$2.30
+== bge-small-en-v1.5
+  bge-small-en-v1.5    none             thr=None  hit=0.000 err=0.000 p95=1477ms cost=$2.88
+  bge-small-en-v1.5    exact            thr=None  hit=0.000 err=0.125 p95=1477ms cost=$2.88
+  bge-small-en-v1.5    static           thr=0.5   hit=0.983 err=0.989 p95=26ms cost=$0.05
+  bge-small-en-v1.5    static           thr=0.6   hit=0.888 err=0.943 p95=954ms cost=$0.32
+  bge-small-en-v1.5    static           thr=0.7   hit=0.621 err=0.783 p95=1285ms cost=$1.09
+  bge-small-en-v1.5    static           thr=0.75  hit=0.488 err=0.653 p95=1354ms cost=$1.48
+  bge-small-en-v1.5    static           thr=0.8   hit=0.389 err=0.518 p95=1398ms cost=$1.76
+  bge-small-en-v1.5    static           thr=0.85  hit=0.294 err=0.387 p95=1427ms cost=$2.03
+  bge-small-en-v1.5    static           thr=0.88  hit=0.235 err=0.312 p95=1446ms cost=$2.20
+  bge-small-en-v1.5    static           thr=0.9   hit=0.194 err=0.267 p95=1461ms cost=$2.32
+  bge-small-en-v1.5    static           thr=0.92  hit=0.151 err=0.216 p95=1470ms cost=$2.45
+  bge-small-en-v1.5    static           thr=0.94  hit=0.108 err=0.164 p95=1481ms cost=$2.57
+  bge-small-en-v1.5    static           thr=0.96  hit=0.070 err=0.117 p95=1491ms cost=$2.68
+  bge-small-en-v1.5    static           thr=0.98  hit=0.036 err=0.081 p95=1499ms cost=$2.78
+  bge-small-en-v1.5 guard=False target=0.05: no threshold meets the target on validation
+  bge-small-en-v1.5    proposed         thr=0.995 hit=0.011 err=0.061 p95=1503ms cost=$2.85
+  bge-small-en-v1.5    proposed         thr=0.96  hit=0.070 err=0.117 p95=1491ms cost=$2.68
+  bge-small-en-v1.5    proposed         thr=0.94  hit=0.108 err=0.164 p95=1481ms cost=$2.57
+  bge-small-en-v1.5    proposed         thr=0.88  hit=0.235 err=0.312 p95=1446ms cost=$2.20
+  bge-small-en-v1.5 guard=True target=0.05: no threshold meets the target on validation
+  bge-small-en-v1.5    proposed+guard   thr=0.995 hit=0.011 err=0.062 p95=1503ms cost=$2.85
+  bge-small-en-v1.5    proposed+guard   thr=0.96  hit=0.069 err=0.114 p95=1491ms cost=$2.68
+  bge-small-en-v1.5    proposed+guard   thr=0.93  hit=0.125 err=0.178 p95=1477ms cost=$2.52
+  bge-small-en-v1.5    proposed+guard   thr=0.88  hit=0.223 err=0.303 p95=1450ms cost=$2.24
+saved /home/ubuntu/cache-project/results/results.csv

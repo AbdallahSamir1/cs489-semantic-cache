@@ -1,0 +1,5 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+404,290 pairs, 537,362 unique questions
+448,174 clusters, 60,408 with >=2 questions, largest 109
+val {'n_queries': 9640, 'oracle_hit_rate': 0.2357, 'n_clusters': 7368}
+test {'n_queries': 18740, 'oracle_hit_rate': 0.239, 'n_clusters': 14262}

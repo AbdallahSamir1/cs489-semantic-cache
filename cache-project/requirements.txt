@@ -1,0 +1,19 @@
+numpy
+pyyaml
+faiss-cpu
+sentence-transformers
+fastapi
+uvicorn
+httpx
+pytest
+
+# data preparation, experiments, graphs, S3 (scripts/)
+pandas
+pyarrow
+huggingface_hub
+matplotlib
+boto3
+
+# Only if you use a real LLM backend (see configs/config.yaml):
+# anthropic
+# openai

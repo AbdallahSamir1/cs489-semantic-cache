@@ -1,0 +1,7 @@
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]Loading weights: 100%|██████████| 103/103 [00:00<00:00, 13144.29it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+all-MiniLM-L6-v2 val (9640, 384) {'n': 9640, 'total_s': 58.1, 'ms_per_query_batched': 6.03}
+all-MiniLM-L6-v2 test (18740, 384) {'n': 18740, 'total_s': 104.1, 'ms_per_query_batched': 5.55}
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 12215.94it/s]
+bge-small-en-v1.5 val (9640, 384) {'n': 9640, 'total_s': 106.7, 'ms_per_query_batched': 11.07}
+bge-small-en-v1.5 test (18740, 384) {'n': 18740, 'total_s': 179.7, 'ms_per_query_batched': 9.59}
