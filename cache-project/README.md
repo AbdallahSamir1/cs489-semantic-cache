@@ -84,3 +84,12 @@ data and results are in S3. Steps, resources and the S3 layout: `deploy/AWS.md`.
 `docs/architecture_column.png` (for the two-column report). The deployment uses a Python venv and tmux.
 The embedding arrays (`.npy`) are not kept locally: get them with `python scripts/s3_sync.py down --bucket <bucket>`
 or rebuild them with `scripts/embed.py`.
+
+### Scalable serving stack (CloudFormation)
+
+`deploy/cloudformation/semcache-stack.yaml` serves the cache behind an Application Load Balancer:
+a VPC with public and private subnets in two Availability Zones, an Auto Scaling group of EC2
+instances in the private subnets (launch template + user data, scaling on requests per target),
+a NAT gateway, CloudWatch logs, dashboard and alarms, and a Lambda that stops the experiment
+instance when it is idle. Deploy it from CloudShell, show it scaling with `scripts/alb_load.py`,
+and delete it afterwards: `deploy/CLOUDFORMATION.md`.

@@ -309,7 +309,10 @@ fill("[Describe the end-to-end flow",
      "strategy), and on a hit returns the stored answer at once. On a miss it calls the LLM backend, stores the answer "
      "and returns it. /stats reports hits, cost spent and saved, and p50/p95 latency; /strategy switches between none, "
      "exact, static and proposed without a restart. The LLM backend runs in replay mode (simulated latency and price); "
-     "Anthropic and OpenAI backends exist with a hard spend cap but were not called.")
+     "Anthropic and OpenAI backends exist with a hard spend cap but were not called. The instance runs in the default "
+     "VPC (172.31.0.0/16), in a public subnet of us-east-1b whose route table sends 0.0.0.0/0 to the internet gateway, "
+     "behind security group semcache-sg; the full AWS diagram with the Region, VPC, subnet, security group, IAM role "
+     "and users is report/aws_architecture.png in the repository and is shown in the presentation.")
 picture(2, CP / "docs" / "architecture_column.png", Inches(2.9))
 fp = find("Fig. 1.")
 for r in fp.runs[1:]:

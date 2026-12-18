@@ -56,6 +56,23 @@ Parameters:
     Default: ""
     Description: Optional. An email address that receives alarm notifications (confirm the SNS email).
 
+  IdleInstanceName:
+    Type: String
+    Default: semcache-main
+    Description: Name tag of the experiment instance that the idle-stop Lambda watches (only this tag can be stopped).
+  IdleCpuPercent:
+    Type: Number
+    Default: 5
+    Description: Stop the instance when its peak CPU stayed below this for IdleMinutes.
+  IdleMinutes:
+    Type: Number
+    Default: 60
+  EnableIdleStop:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: false = the Lambda only logs what it would stop (use it while the live demo must stay up).
+
 Conditions:
   HasEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
 
@@ -424,7 +441,116 @@ Resources:
           ]
         }
 
+  # ------------------------------------------------------------------ Lambda: stop the experiment instance when idle
+  IdleStopLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-idle-stop"
+      RetentionInDays: 7
+
+  IdleStopRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - {Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: sts:AssumeRole}
+      Policies:
+        - PolicyName: idle-stop
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt IdleStopLogGroup.Arn
+              - Effect: Allow
+                Action: [ec2:DescribeInstances, cloudwatch:GetMetricStatistics]
+                Resource: "*"
+              - Effect: Allow                       # can stop only instances carrying the watched Name tag
+                Action: ec2:StopInstances
+                Resource: !Sub "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                Condition: {StringEquals: {"ec2:ResourceTag/Name": !Ref IdleInstanceName}}
+
+  IdleStopFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: IdleStopLogGroup
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-idle-stop"
+      Description: Stops the experiment instance when its CPU has been idle, so it does not run (and cost) for nothing
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 60
+      MemorySize: 128
+      Role: !GetAtt IdleStopRole.Arn
+      Environment:
+        Variables:
+          INSTANCE_NAME: !Ref IdleInstanceName
+          IDLE_CPU: !Ref IdleCpuPercent
+          IDLE_MINUTES: !Ref IdleMinutes
+          ENABLED: !Ref EnableIdleStop
+      Code:
+        ZipFile: |
+          import datetime
+          import os
+
+          import boto3
+
+          ec2 = boto3.client("ec2")
+          cw = boto3.client("cloudwatch")
+
+
+          def handler(event, context):
+              name = os.environ["INSTANCE_NAME"]
+              limit = float(os.environ["IDLE_CPU"])
+              minutes = int(os.environ["IDLE_MINUTES"])
+              enabled = os.environ["ENABLED"] == "true"
+              now = datetime.datetime.now(datetime.timezone.utc)
+              res = ec2.describe_instances(Filters=[{"Name": "tag:Name", "Values": [name]},
+                                                    {"Name": "instance-state-name", "Values": ["running"]}])
+              stopped = []
+              for r in res["Reservations"]:
+                  for inst in r["Instances"]:
+                      iid = inst["InstanceId"]
+                      age_min = (now - inst["LaunchTime"]).total_seconds() / 60
+                      if age_min < minutes:
+                          print(f"{iid}: running for {age_min:.0f} min only, keep")
+                          continue
+                      points = cw.get_metric_statistics(
+                          Namespace="AWS/EC2", MetricName="CPUUtilization",
+                          Dimensions=[{"Name": "InstanceId", "Value": iid}],
+                          StartTime=now - datetime.timedelta(minutes=minutes), EndTime=now,
+                          Period=300, Statistics=["Maximum"])["Datapoints"]
+                      peak = max((p["Maximum"] for p in points), default=None)
+                      print(f"{iid}: peak CPU over the last {minutes} min = {peak}")
+                      if peak is None or peak >= limit:
+                          continue
+                      if not enabled:
+                          print(f"{iid}: idle, would stop it (ENABLED=false)")
+                          continue
+                      ec2.stop_instances(InstanceIds=[iid])
+                      stopped.append(iid)
+                      print(f"{iid}: idle, stop requested")
+              return {"stopped": stopped}
+
+  IdleStopSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Run the idle-stop Lambda every 15 minutes
+      ScheduleExpression: rate(15 minutes)
+      State: ENABLED
+      Targets: [{Arn: !GetAtt IdleStopFunction.Arn, Id: idle-stop}]
+  IdleStopInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref IdleStopFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt IdleStopSchedule.Arn
+
 Outputs:
+  IdleStopFunction:
+    Description: Lambda that stops the experiment instance when idle (logs in /aws/lambda/<stack>-idle-stop)
+    Value: !Ref IdleStopFunction
   ServiceUrl:
     Description: Base URL of the service behind the load balancer (try /health, /stats, POST /ask)
     Value: !Sub "http://${LoadBalancer.DNSName}"

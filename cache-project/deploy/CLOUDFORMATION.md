@@ -12,6 +12,7 @@
 | Scaling | Target tracking on `ALBRequestCountPerTarget` (default 600 requests per target per minute) | The group adds instances under load and removes them afterwards |
 | IAM | Instance role: Session Manager, plus write access to this stack's log group only and `PutMetricData` limited to the `CWAgent` namespace | Least privilege. No access keys anywhere |
 | CloudWatch | Log group `/semcache/<stack>` (service and setup logs, from the CloudWatch agent), a dashboard, an alarm on CPU above 70% and an alarm on unhealthy targets | Rubric B7 |
+| Lambda | `<stack>-idle-stop`, run every 15 minutes by EventBridge: stops the experiment instance (`Name=semcache-main`) when its peak CPU stayed under 5% for 60 minutes. Own role (can stop only that tag), logs in `/aws/lambda/<stack>-idle-stop` | Rubric B2 "stop instances when idle", bonus C2 |
 
 The experiment pipeline still runs on the original instance (`semcache-main`, default VPC) and
 writes to S3; this stack serves the cache. Each instance keeps its own in-memory cache, so behind
@@ -20,6 +21,12 @@ ElastiCache) would fix that; it is listed as future work.
 
 ## Before you start (5 minutes)
 
+0. **Permissions of the user who deploys.** The `cs489-team` group has only `AmazonEC2FullAccess` and
+   `AmazonS3FullAccess`. The account owner attaches these AWS managed policies to the deploying user
+   (remove them after the project): `AWSCloudFormationFullAccess`, `IAMFullAccess`, `CloudWatchLogsFullAccess`,
+   `AWSLambda_FullAccess`, `AmazonEventBridgeFullAccess`, `AmazonSSMReadOnlyAccess` (reads the Ubuntu AMI id),
+   `AWSCloudShellFullAccess`, and `AmazonSNSFullAccess` only if you set `AlarmEmail`. Load balancing,
+   Auto Scaling and CloudWatch alarms and dashboards are already in `AmazonEC2FullAccess`.
 1. **vCPU quota.** Service Quotas -> Amazon EC2 -> "Running On-Demand Standard (A, C, D, H, I, M, R, T, Z) instances".
    The stack uses up to 3 x 2 = 6 vCPUs, and `semcache-main` uses 2 more. If the quota is below 8, stop
    `semcache-main` first, or deploy with `MaxSize=2`.
@@ -68,6 +75,16 @@ Within a few minutes requests per target pass the target, the group launches a t
 after it passes `/health` the requests spread over three targets. After the load stops the group
 scales back in (this takes about 15 minutes). **Take screenshots** of: the dashboard during the test,
 the Activity history, the target group with 3 healthy targets, the VPC resource map, and the alarm list.
+
+## Idle-stop Lambda
+
+It stops `semcache-main` after an hour without real CPU use. On the discussion day either start the
+instance shortly before the demo, or redeploy with `--parameter-overrides EnableIdleStop=false` so the
+Lambda only logs what it would do. To show it working: open the function's log group, or run it by hand:
+
+```bash
+aws lambda invoke --function-name semcache-idle-stop /dev/stdout
+```
 
 ## Other rubric items (one command each)
 
