@@ -309,10 +309,9 @@ fill("[Describe the end-to-end flow",
      "strategy), and on a hit returns the stored answer at once. On a miss it calls the LLM backend, stores the answer "
      "and returns it. /stats reports hits, cost spent and saved, and p50/p95 latency; /strategy switches between none, "
      "exact, static and proposed without a restart. The LLM backend runs in replay mode (simulated latency and price); "
-     "Anthropic and OpenAI backends exist with a hard spend cap but were not called. The instance runs in the default "
-     "VPC (172.31.0.0/16), in a public subnet of us-east-1b whose route table sends 0.0.0.0/0 to the internet gateway, "
-     "behind security group semcache-sg; the full AWS diagram with the Region, VPC, subnet, security group, IAM role "
-     "and users is report/aws_architecture.png in the repository and is shown in the presentation.")
+     "Anthropic and OpenAI backends exist with a hard spend cap but were not called. The instance runs in a public subnet "
+     "of the default VPC in us-east-1b (0.0.0.0/0 routed to the internet gateway); the full AWS diagram is "
+     "report/aws_architecture.png in the repository.")
 picture(2, CP / "docs" / "architecture_column.png", Inches(2.9))
 fp = find("Fig. 1.")
 for r in fp.runs[1:]:
@@ -323,17 +322,17 @@ rr.font.size, rr.font.color.rgb = fp.runs[0].font.size, BLACK
 itype, az = envv("instance_type", "c7i-flex.large"), envv("az", "us-east-1b")
 table_rows(doc.tables[3], [
     ("Amazon EC2", "Runs the cache service, preprocessing, embedding, experiments", f"{itype}, 2 vCPU, 4 GiB, Ubuntu 24.04, 29 GB EBS, {az}"),
-    ("Amazon S3", "Raw, processed and embedded data; results and logs", "us-east-1, Standard class, public access blocked"),
+    ("Amazon S3", "Raw, processed and embedded data; results and logs", "us-east-1, Standard class, public access blocked, versioning on"),
     ("AWS IAM", "Instance role for S3; one IAM user per student for the console", "role semcache-ec2-role, bucket-scoped policy"),
-    ("VPC security group", "Network access to the instance", "TCP 22 and 8000 from the team’s IPs only"),
+    ("VPC security group", "Network access to the instance", "TCP 22 from one team IP (/32); TCP 8000 open for the demo"),
 ])
 fill("[Describe IAM roles/users and permissions",
      "Each team member signs in to the console with an individual IAM user, not the root account. The EC2 instance has "
      "the role semcache-ec2-role, whose policy allows s3:ListBucket on the bucket and s3:GetObject/PutObject on its "
      "objects only. Code on the instance therefore uses temporary role credentials; no access key is written to disk or "
-     "to the repository. The security group admits SSH (22) and the API port (8000) only from the team’s addresses, "
-     "SSH uses a key pair, and the S3 bucket blocks all public access (objects encrypted at rest with S3 default "
-     "encryption). LLM API keys, when used, are read from environment variables only, and the service stops calling the "
+     "to the repository. The security group admits SSH (22) only from one team address (/32) and leaves the API port (8000) open for the demo, "
+     "SSH uses a key pair, and the S3 bucket blocks public access, encrypts objects at rest "
+     "and has versioning on. LLM API keys, when used, are read from environment variables only, and the service stops calling the "
      "API once a configured spend cap is reached (HTTP 503).")
 # Estimated cost from public on-demand list prices (us-east-1), not from the Billing console.
 PRICE = {"ec2_h": 0.0848, "ipv4_h": 0.005, "gp3_gb_month": 0.08, "s3_gb_month": 0.023}

@@ -5,9 +5,9 @@ Account set up by Lydia. Region `us-east-1`.
 | Resource | Value |
 |---|---|
 | EC2 instance | `c7i-flex.large` (2 vCPU, 4 GiB), Ubuntu 24.04, 29 GB EBS, `us-east-1b` |
-| S3 bucket | `cs489-semcache-lydia-2026-use1` (public access blocked) |
+| S3 bucket | `cs489-semcache-lydia-2026-use1` (public access blocked, versioning enabled) |
 | IAM role on the instance | `semcache-ec2-role` (S3 list/get/put on that bucket only, see `s3-policy.json`, `trust-ec2.json`) |
-| Security group | TCP 22 and 8000 from the team's IPs only |
+| Security group | TCP 22 (SSH) from one team member's IP (/32) only; TCP 8000 (API) open for the live demo |
 | Console access | one IAM user per student (never the root account) |
 
 No access key is stored on the instance or in the code: boto3 picks up the instance role.

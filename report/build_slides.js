@@ -125,9 +125,9 @@ const hdr = (t) => ({ text: t, options: { bold: true, color: HEX.lt1, fill: { co
 s.addTable([
   [hdr("Service"), hdr("Role"), hdr("Configuration")],
   ["Amazon EC2", "Cache service + full pipeline", `${S.instance_type}, 2 vCPU, 4 GiB, Ubuntu 24.04, ${S.az}`],
-  ["Amazon S3", "raw/ processed/ embeddings/ results/", "us-east-1, public access blocked"],
+  ["Amazon S3", "raw/ processed/ embeddings/ results/", "us-east-1, public access blocked, versioning on"],
   ["AWS IAM", "Instance role for S3, one user per student", "semcache-ec2-role, bucket-scoped policy"],
-  ["Security group", "Network access", "ports 22 and 8000 from team IPs only"],
+  ["Security group", "Network access", "SSH 22 from one team IP only; 8000 open for the demo"],
   ["Billing", "Cost tracking", "$5.74 month-to-date, covered by free-plan credits"],
 ], { x: 0.6, y: 1.5, w: 12.1, colW: [2.4, 4.4, 5.3], fontSize: 16, color: HEX.dk1, border: { type: "solid", pt: 0.75, color: HEX.accent5 }, rowH: 0.62, fill: { color: HEX.lt1 }, objectName: "services table" });
 box(s, 0.6, 5.35, 12.1, 1.3, C.background2, "security note");

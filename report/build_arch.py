@@ -78,7 +78,7 @@ group("Availability Zone us-east-1b", 400, 305, 670, 480,
       "html=1;fontSize=13;align=center;")
 group("Public subnet (default)  172.31.80.0/20  |  route table: 0.0.0.0/0 to internet gateway", 425, 340, 620, 425,
       G + "grIcon=mxgraph.aws4.group_security_group;grStroke=0;strokeColor=#7AA116;fillColor=#F2F6E8;fontColor=#248814;")
-group("Security group semcache-sg:  22/tcp SSH (key pair)  +  8000/tcp API, team addresses only", 450, 385, 570, 360,
+group("Security group semcache-sg:  22/tcp SSH from team IP /32 only  +  8000/tcp API open for the demo", 450, 385, 570, 360,
       "fillColor=none;strokeColor=#DD3522;verticalAlign=top;fontStyle=1;fontColor=#DD3522;whiteSpace=wrap;html=1;"
       "fontSize=12;align=left;spacingLeft=10;")
 ec2 = icon(f"<b>EC2 semcache-main</b>{B}c7i-flex.large, Ubuntu 24.04{B}172.31.89.86, IMDSv2",
@@ -96,7 +96,7 @@ runs = text("<b>Runs on the instance</b><br>"
 ebs = icon(f"EBS root volume{B}29 GB gp3", 516, 630, "mxgraph.aws4.volume", "#7AA116", 52)
 
 s3 = icon(f"<b>S3 bucket</b>{B}cs489-semcache-lydia-2026-use1{B}raw/ · processed/ · embeddings/ · results/{B}"
-          f"Block Public Access on, SSE-S3", 1240, 420, "mxgraph.aws4.bucket_with_objects", "#7AA116", 64)
+          f"Block Public Access on, SSE-S3, versioning on", 1240, 420, "mxgraph.aws4.bucket_with_objects", "#7AA116", 64)
 
 text("<b>Data flow</b><br>"
      "① EC2 downloads Quora QQP from Hugging Face (HTTPS via the internet gateway)<br>"
