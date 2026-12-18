@@ -111,6 +111,13 @@ flow.forEach(([n, h, d], i) => {
 txt(s, "Endpoints: /ask · /stats · /strategy · /reset · /warm · /health", { x: 0.6, y: 6.15, w: 12.1, h: 0.45, fontSize: 15, color: C.accent4, objectName: "endpoints" });
 notes(s, "One EC2 instance runs the FastAPI service and the whole experiment pipeline; one S3 bucket holds raw data, processed streams, embeddings, results and logs. /strategy switches between none, exact, static and proposed live.");
 
+// ---------------------------------------------------------------- 3b AWS architecture (draw.io, report/build_arch.py)
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "System" });
+s.addText("AWS architecture as deployed", { placeholder: "title" });
+s.addImage({ path: path.join(HERE, "aws_architecture.png"), x: 1.75, y: 1.25, w: 9.83, h: 5.72, objectName: "aws architecture diagram",
+  altText: "AWS architecture: region us-east-1, default VPC, AZ us-east-1b, public subnet, security group semcache-sg, EC2 semcache-main with EBS, internet gateway, S3 bucket, IAM role and users, Billing" });
+notes(s, "Everything we deployed: region us-east-1, the default VPC with its internet gateway, one public subnet in us-east-1b, security group semcache-sg (22 and 8000), the EC2 instance with a 29 GB gp3 volume, the S3 bucket, the IAM role used by the instance and one IAM user per member. Follow the numbers: dataset in, S3 writes, API calls, role credentials.");
+
 // ---------------------------------------------------------------- 4 AWS services
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "System" });
 s.addText("Cloud services and configuration", { placeholder: "title" });
@@ -121,12 +128,13 @@ s.addTable([
   ["Amazon S3", "raw/ processed/ embeddings/ results/", "us-east-1, public access blocked"],
   ["AWS IAM", "Instance role for S3, one user per student", "semcache-ec2-role, bucket-scoped policy"],
   ["Security group", "Network access", "ports 22 and 8000 from team IPs only"],
+  ["Billing", "Cost tracking", "$5.74 month-to-date, covered by free-plan credits"],
 ], { x: 0.6, y: 1.5, w: 12.1, colW: [2.4, 4.4, 5.3], fontSize: 16, color: HEX.dk1, border: { type: "solid", pt: 0.75, color: HEX.accent5 }, rowH: 0.62, fill: { color: HEX.lt1 }, objectName: "services table" });
-box(s, 0.6, 5.0, 12.1, 1.5, C.background2, "security note");
+box(s, 0.6, 5.35, 12.1, 1.3, C.background2, "security note");
 txt(s, [
   { text: "No access keys on the instance or in the code: ", options: { bold: true } },
   { text: "boto3 uses the instance role. LLM keys, if used, come from environment variables, and a spend cap stops calls (HTTP 503)." },
-], { x: 0.9, y: 5.2, w: 11.5, h: 1.1, fontSize: 17 });
+], { x: 0.9, y: 5.5, w: 11.5, h: 1.0, fontSize: 17 });
 notes(s, "Lydia set up the account: IAM users per student, the role semcache-ec2-role, the bucket and the instance.");
 
 // ---------------------------------------------------------------- 5 pipeline

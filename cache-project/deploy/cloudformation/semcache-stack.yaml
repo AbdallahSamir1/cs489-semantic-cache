@@ -1,0 +1,438 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  CS489 semantic cache - scalable serving stack. Custom VPC with public and private subnets in two
+  Availability Zones, an internet-facing Application Load Balancer, an Auto Scaling group of EC2
+  instances in the private subnets (launch template + user data), a NAT gateway for outbound
+  traffic, and CloudWatch logs, dashboard and alarms. Deploy guide: deploy/CLOUDFORMATION.md
+
+Parameters:
+  AzA:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: us-east-1a
+  AzB:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: us-east-1b
+  InstanceType:
+    Type: String
+    Default: c7i-flex.large
+    AllowedValues: [c7i-flex.large, m7i-flex.large, t3.small, t3.medium]
+    Description: c7i-flex.large (2 vCPU, 4 GiB) is free-tier eligible and fits torch + MiniLM in memory.
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Description: Ubuntu 24.04 LTS, same OS as the experiment instance.
+  MinSize:
+    Type: Number
+    Default: 2
+    Description: 2 = one instance per Availability Zone.
+  MaxSize:
+    Type: Number
+    Default: 3
+    Description: Keep MaxSize x 2 vCPU (+ any other running instance) under the account vCPU quota.
+  ScaleTargetRequestsPerMin:
+    Type: Number
+    Default: 600
+    Description: Target tracking value, ALB requests per target per minute.
+  AllowedHttpCidr:
+    Type: String
+    Default: 0.0.0.0/0
+    Description: Who may reach the load balancer on port 80. Instances themselves are never public.
+  RepoUrl:
+    Type: String
+    Default: https://github.com/AbdallahSamir1/cs489-semantic-cache.git
+  RepoBranch:
+    Type: String
+    Default: main
+  Strategy:
+    Type: String
+    Default: proposed
+    AllowedValues: [none, exact, static, proposed]
+  Threshold:
+    Type: String
+    Default: "0.97"
+    Description: 0.97 is the threshold picked by calibration (MiniLM + number guard).
+  AlarmEmail:
+    Type: String
+    Default: ""
+    Description: Optional. An email address that receives alarm notifications (confirm the SNS email).
+
+Conditions:
+  HasEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
+
+Resources:
+  # ------------------------------------------------------------------ network
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: semcache-vpc}]
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{Key: Name, Value: semcache-igw}]
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: {VpcId: !Ref Vpc, InternetGatewayId: !Ref InternetGateway}
+
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AzA
+      CidrBlock: 10.20.0.0/24
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: Name, Value: semcache-public-a}]
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AzB
+      CidrBlock: 10.20.1.0/24
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: Name, Value: semcache-public-b}]
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AzA
+      CidrBlock: 10.20.10.0/24
+      Tags: [{Key: Name, Value: semcache-private-a}]
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AzB
+      CidrBlock: 10.20.11.0/24
+      Tags: [{Key: Name, Value: semcache-private-b}]
+
+  # Public subnets: 0.0.0.0/0 -> internet gateway (load balancer, NAT gateway).
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{Key: Name, Value: semcache-public-rt}]
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: {RouteTableId: !Ref PublicRouteTable, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref InternetGateway}
+  PublicAssocA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicSubnetA, RouteTableId: !Ref PublicRouteTable}
+  PublicAssocB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicSubnetB, RouteTableId: !Ref PublicRouteTable}
+
+  # Private subnets: outbound only (packages, model download) through one NAT gateway.
+  # One NAT gateway keeps the cost down; it is a single point of failure for outbound traffic only.
+  NatEip:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      Domain: vpc
+      Tags: [{Key: Name, Value: semcache-nat-eip}]
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt NatEip.AllocationId
+      SubnetId: !Ref PublicSubnetA
+      Tags: [{Key: Name, Value: semcache-nat}]
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{Key: Name, Value: semcache-private-rt}]
+  PrivateDefaultRoute:
+    Type: AWS::EC2::Route
+    Properties: {RouteTableId: !Ref PrivateRouteTable, DestinationCidrBlock: 0.0.0.0/0, NatGatewayId: !Ref NatGateway}
+  PrivateAssocA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PrivateSubnetA, RouteTableId: !Ref PrivateRouteTable}
+  PrivateAssocB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PrivateSubnetB, RouteTableId: !Ref PrivateRouteTable}
+
+  # ------------------------------------------------------------------ security groups
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: semcache ALB - HTTP 80 in
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref AllowedHttpCidr, Description: HTTP to the load balancer}
+      Tags: [{Key: Name, Value: semcache-alb-sg}]
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: semcache instances - port 8000 from the ALB only, no SSH (use Session Manager)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 8000, ToPort: 8000, SourceSecurityGroupId: !Ref AlbSecurityGroup, Description: API from the ALB}
+      Tags: [{Key: Name, Value: semcache-app-sg}]
+
+  # ------------------------------------------------------------------ IAM (instance profile, least privilege)
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - {Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore   # shell access via Session Manager instead of SSH
+      Policies:
+        - PolicyName: semcache-cloudwatch
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents, logs:DescribeLogStreams]
+                Resource: !Sub "${LogGroup.Arn}"
+              - Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition: {StringEquals: {"cloudwatch:namespace": CWAgent}}
+              - Effect: Allow
+                Action: [ec2:DescribeTags]
+                Resource: "*"
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/semcache/${AWS::StackName}"
+      RetentionInDays: 7
+
+  # ------------------------------------------------------------------ compute
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Sub "${AWS::StackName}-lt"
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile: {Arn: !GetAtt InstanceProfile.Arn}
+        SecurityGroupIds: [!Ref AppSecurityGroup]
+        MetadataOptions: {HttpTokens: required, HttpEndpoint: enabled}
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs: {VolumeSize: 20, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+        TagSpecifications:
+          - ResourceType: instance
+            Tags: [{Key: Name, Value: semcache-asg}]
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            # Boot script: install the service from the repository and run it under systemd on :8000.
+            set -euxo pipefail
+            exec > >(tee -a /var/log/semcache-setup.log) 2>&1
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -q
+            apt-get install -y -q python3-venv git curl
+
+            # CloudWatch agent first, so the setup log reaches CloudWatch Logs too.
+            curl -fsSL -o /tmp/cwa.deb https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb
+            dpkg -i /tmp/cwa.deb
+            touch /var/log/semcache-service.log
+            cat > /opt/aws/amazon-cloudwatch-agent/etc/semcache.json <<'CWA'
+            {
+              "agent": {"metrics_collection_interval": 60},
+              "metrics": {
+                "namespace": "CWAgent",
+                "append_dimensions": {"AutoScalingGroupName": "${!aws:AutoScalingGroupName}", "InstanceId": "${!aws:InstanceId}"},
+                "aggregation_dimensions": [["AutoScalingGroupName"]],
+                "metrics_collected": {"mem": {"measurement": ["mem_used_percent"]}}
+              },
+              "logs": {"logs_collected": {"files": {"collect_list": [
+                {"file_path": "/var/log/semcache-service.log", "log_group_name": "${LogGroup}", "log_stream_name": "{instance_id}/service"},
+                {"file_path": "/var/log/semcache-setup.log", "log_group_name": "${LogGroup}", "log_stream_name": "{instance_id}/setup"}
+              ]}}}
+            }
+            CWA
+            /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+              -c file:/opt/aws/amazon-cloudwatch-agent/etc/semcache.json
+
+            # Code and dependencies (CPU-only torch).
+            useradd --system --create-home --home-dir /opt/semcache-home semcache || true
+            git clone --depth 1 --branch ${RepoBranch} ${RepoUrl} /opt/semcache
+            python3 -m venv /opt/venv
+            /opt/venv/bin/pip install -q --upgrade pip
+            /opt/venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+            /opt/venv/bin/pip install -q -r /opt/semcache/cache-project/requirements.txt
+
+            # Fleet config: same file, strategy and threshold from the stack parameters.
+            sed -e 's/^  strategy: .*/  strategy: ${Strategy}/' -e 's/^  threshold: .*/  threshold: ${Threshold}/' \
+              /opt/semcache/cache-project/configs/config.yaml > /opt/semcache/cache-project/configs/fleet.yaml
+            chown -R semcache /opt/semcache /var/log/semcache-service.log
+
+            cat > /etc/systemd/system/semcache.service <<'UNIT'
+            [Unit]
+            Description=Semantic cache service
+            After=network-online.target
+            Wants=network-online.target
+            [Service]
+            User=semcache
+            WorkingDirectory=/opt/semcache/cache-project
+            Environment=CACHE_CONFIG=/opt/semcache/cache-project/configs/fleet.yaml
+            Environment=HF_HOME=/opt/semcache-home/hf
+            ExecStart=/opt/venv/bin/python -m uvicorn src.service.app:create_app --factory --host 0.0.0.0 --port 8000
+            StandardOutput=append:/var/log/semcache-service.log
+            StandardError=append:/var/log/semcache-service.log
+            Restart=always
+            [Install]
+            WantedBy=multi-user.target
+            UNIT
+            systemctl daemon-reload
+            systemctl enable --now semcache
+            echo "== semcache setup finished"
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      Protocol: HTTP
+      Port: 8000
+      TargetType: instance
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetGroupAttributes:
+        - {Key: deregistration_delay.timeout_seconds, Value: "30"}
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    DependsOn: GatewayAttachment
+    Properties:
+      Scheme: internet-facing
+      Type: application
+      Subnets: [!Ref PublicSubnetA, !Ref PublicSubnetB]
+      SecurityGroups: [!Ref AlbSecurityGroup]
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions: [{Type: forward, TargetGroupArn: !Ref TargetGroup}]
+
+  AutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: [PrivateDefaultRoute, PrivateAssocA, PrivateAssocB]
+    Properties:
+      VPCZoneIdentifier: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      MinSize: !Ref MinSize
+      MaxSize: !Ref MaxSize
+      DesiredCapacity: !Ref MinSize
+      TargetGroupARNs: [!Ref TargetGroup]
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 900          # first boot installs torch and downloads the model
+      DefaultInstanceWarmup: 600
+      MetricsCollection: [{Granularity: 1Minute}]
+      Tags: [{Key: Name, Value: semcache-asg, PropagateAtLaunch: true}]
+
+  RequestScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref AutoScalingGroup
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ALBRequestCountPerTarget
+          ResourceLabel: !Sub "${LoadBalancer.LoadBalancerFullName}/${TargetGroup.TargetGroupFullName}"
+        TargetValue: !Ref ScaleTargetRequestsPerMin
+
+  # ------------------------------------------------------------------ monitoring
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasEmail
+    Properties:
+      Subscription: [{Protocol: email, Endpoint: !Ref AlarmEmail}]
+
+  HighCpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-high-cpu"
+      AlarmDescription: Average CPU of the Auto Scaling group above 70% for 3 minutes
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Dimensions: [{Name: AutoScalingGroupName, Value: !Ref AutoScalingGroup}]
+      Statistic: Average
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 70
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasEmail, [!Ref AlarmTopic], !Ref "AWS::NoValue"]
+
+  UnhealthyHostsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-unhealthy-hosts"
+      AlarmDescription: At least one target failed the /health check for 3 minutes
+      Namespace: AWS/ApplicationELB
+      MetricName: UnHealthyHostCount
+      Dimensions:
+        - {Name: LoadBalancer, Value: !GetAtt LoadBalancer.LoadBalancerFullName}
+        - {Name: TargetGroup, Value: !GetAtt TargetGroup.TargetGroupFullName}
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasEmail, [!Ref AlarmTopic], !Ref "AWS::NoValue"]
+
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "${AWS::StackName}-dashboard"
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {"type": "metric", "x": 0, "y": 0, "width": 8, "height": 6, "properties": {
+              "title": "ALB requests per minute", "region": "${AWS::Region}", "stat": "Sum", "period": 60, "view": "timeSeries",
+              "metrics": [["AWS/ApplicationELB", "RequestCount", "LoadBalancer", "${LoadBalancer.LoadBalancerFullName}"]]}},
+            {"type": "metric", "x": 8, "y": 0, "width": 8, "height": 6, "properties": {
+              "title": "Target response time p95 (s)", "region": "${AWS::Region}", "stat": "p95", "period": 60, "view": "timeSeries",
+              "metrics": [["AWS/ApplicationELB", "TargetResponseTime", "LoadBalancer", "${LoadBalancer.LoadBalancerFullName}"]]}},
+            {"type": "metric", "x": 16, "y": 0, "width": 8, "height": 6, "properties": {
+              "title": "Instances: in service vs healthy targets", "region": "${AWS::Region}", "period": 60, "view": "timeSeries",
+              "metrics": [["AWS/AutoScaling", "GroupInServiceInstances", "AutoScalingGroupName", "${AutoScalingGroup}", {"stat": "Maximum"}],
+                          ["AWS/ApplicationELB", "HealthyHostCount", "TargetGroup", "${TargetGroup.TargetGroupFullName}", "LoadBalancer", "${LoadBalancer.LoadBalancerFullName}", {"stat": "Minimum"}]]}},
+            {"type": "metric", "x": 0, "y": 6, "width": 8, "height": 6, "properties": {
+              "title": "CPU utilization (ASG average)", "region": "${AWS::Region}", "stat": "Average", "period": 60, "view": "timeSeries",
+              "metrics": [["AWS/EC2", "CPUUtilization", "AutoScalingGroupName", "${AutoScalingGroup}"]],
+              "annotations": {"horizontal": [{"label": "alarm", "value": 70}]}}},
+            {"type": "metric", "x": 8, "y": 6, "width": 8, "height": 6, "properties": {
+              "title": "Memory used % (CloudWatch agent)", "region": "${AWS::Region}", "stat": "Average", "period": 60, "view": "timeSeries",
+              "metrics": [["CWAgent", "mem_used_percent", "AutoScalingGroupName", "${AutoScalingGroup}"]]}},
+            {"type": "metric", "x": 16, "y": 6, "width": 8, "height": 6, "properties": {
+              "title": "HTTP 5xx from targets", "region": "${AWS::Region}", "stat": "Sum", "period": 60, "view": "timeSeries",
+              "metrics": [["AWS/ApplicationELB", "HTTPCode_Target_5XX_Count", "LoadBalancer", "${LoadBalancer.LoadBalancerFullName}"]]}},
+            {"type": "log", "x": 0, "y": 12, "width": 24, "height": 6, "properties": {
+              "title": "Service log (latest lines)", "region": "${AWS::Region}", "view": "table",
+              "query": "SOURCE '${LogGroup}' | fields @timestamp, @logStream, @message | sort @timestamp desc | limit 50"}}
+          ]
+        }
+
+Outputs:
+  ServiceUrl:
+    Description: Base URL of the service behind the load balancer (try /health, /stats, POST /ask)
+    Value: !Sub "http://${LoadBalancer.DNSName}"
+  DashboardUrl:
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${AWS::StackName}-dashboard"
+  AutoScalingGroupName:
+    Value: !Ref AutoScalingGroup
+  LogGroupName:
+    Value: !Ref LogGroup
+  VpcId:
+    Value: !Ref Vpc

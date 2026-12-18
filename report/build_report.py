@@ -10,6 +10,7 @@ highlighted in yellow.
 import copy
 import json
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -197,12 +198,13 @@ for r in title.runs:
 remove(find("Delete all blue italic guidance"))
 
 # Names and student IDs are kept out of the repository: report/team.json (git-ignored) holds
-# [["Name", "ID"], ...] in the order of the template's author columns.
+# [["Name", "ID", "email"], ...] in the order of the template's author columns.
 TEAM_FILE = HERE / "team.json"
-team = [tuple(x) for x in json.loads(TEAM_FILE.read_text(encoding="utf-8"))] if TEAM_FILE.exists() else \
-    [("Youssef Gamal", "[[ID]]"), ("Ahmed Walid", "[[ID]]"), ("Lydia Wagdi", "[[ID]]"), ("Abdallah Samir", "[[ID]]")]
-ID = dict(team)
-for cell, (name, sid) in zip(doc.tables[0].rows[0].cells, team):
+team = [tuple(x) + ("[[email@msa.edu.eg]]",) * (3 - len(x)) for x in json.loads(TEAM_FILE.read_text(encoding="utf-8"))] \
+    if TEAM_FILE.exists() else \
+    [(n, "[[ID]]", "[[email@msa.edu.eg]]") for n in ("Youssef Gamal", "Ahmed Walid", "Lydia Wagdi", "Abdallah Samir")]
+ID = {name: sid for name, sid, _ in team}
+for cell, (name, sid, email) in zip(doc.tables[0].rows[0].cells, team):
     for p in cell.paragraphs:
         t = p.text
         if t.startswith("[Student Name"):
@@ -210,7 +212,7 @@ for cell, (name, sid) in zip(doc.tables[0].rows[0].cells, team):
         elif t.startswith("[ID"):
             _runs(p, f"ID: {sid}")  # "[[ID]]" (yellow) when team.json is missing
         elif "@" in t:
-            _runs(p, "[[email@msa.edu.eg]]")
+            _runs(p, email)
 
 # ------------------------------------------------------------------ abstract
 keep_label("Abstract", (
@@ -330,12 +332,31 @@ fill("[Describe IAM roles/users and permissions",
      "SSH uses a key pair, and the S3 bucket blocks all public access (objects encrypted at rest with S3 default "
      "encryption). LLM API keys, when used, are read from environment variables only, and the service stops calling the "
      "API once a configured spend cap is reached (HTTP 503).")
+# Estimated cost from public on-demand list prices (us-east-1), not from the Billing console.
+PRICE = {"ec2_h": 0.0848, "ipv4_h": 0.005, "gp3_gb_month": 0.08, "s3_gb_month": 0.023}
+LAUNCH = datetime(2026, 12, 15, 13, 12, 40, tzinfo=timezone.utc)   # EC2 console launch time
+COST_AT = datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc)       # cost reported up to this time
+BILLED_MTD = 5.74   # Billing console, month-to-date, 18 Dec 2026 (screenshot 18)
+hours = (COST_AT - LAUNCH).total_seconds() / 3600
+cost = {"ec2": hours * PRICE["ec2_h"], "ipv4": hours * PRICE["ipv4_h"],
+        "ebs": 29 * PRICE["gp3_gb_month"] * hours / 730, "s3": 1 * PRICE["s3_gb_month"] * hours / 730}
+cost_total = sum(cost.values())
+pipe_min = round(((exp_s or 0) + (emb_s or 0)) / 60)
 fill("[Report the cloud resources consumed",
-     f"Resources: one {itype} instance (on-demand, Linux) with a 29 GB gp3 volume, one S3 bucket holding well under "
-     "1 GB, and negligible request and data-transfer volume. The whole pipeline (preprocessing, embedding with two models, "
-     f"all experiments) takes about {round(((exp_s or 0) + (emb_s or 0)) / 60)} minutes on the instance. Actual cost from the "
-     "Billing console: [[USD amount and credits used, from the Billing dashboard]]. LLM cost was not incurred: prices "
-     "in the experiments are assumed (0.25/1.25 USD per million input/output tokens).")
+     f"Resources: one {itype} instance (on-demand, Linux) with a 29 GB gp3 volume and one public IPv4 address, one S3 "
+     "bucket holding well under 1 GB, and negligible request and data-transfer volume. The whole pipeline "
+     f"(preprocessing, embedding with two models, all experiments) takes about {pipe_min} minutes on the instance; the "
+     "instance was otherwise kept running to serve the live demo.",
+     f"The AWS Billing and Cost Management console reports a month-to-date cost of **${BILLED_MTD:.2f}** on 18 Dec 2026 "
+     "(Fig. A6), almost all of it EC2 compute, with small amounts for the public IPv4 address (VPC), the EBS volume "
+     "(EC2-Other) and S3. The previous month was $0.00, so the whole amount is this project. The account is on the AWS "
+     "free plan, so the amount was covered by credits and nothing was charged to a card. As a cross-check from list "
+     f"prices: from launch (15 Dec 2026, 13:12 UTC) to 18 Dec 12:00 UTC the instance ran about {hours:.0f} h, giving EC2 "
+     f"{hours:.0f} h × ${PRICE['ec2_h']}/h = ${cost['ec2']:.2f}, IPv4 ${cost['ipv4']:.2f}, EBS 29 GB gp3 ${cost['ebs']:.2f} "
+     f"and S3 ≈ ${cost['s3']:.2f}, about ${cost_total:.2f} in total; the billed figure is a little lower, as Billing data "
+     f"lags usage by several hours. Running time costs about ${PRICE['ec2_h'] + PRICE['ipv4_h']:.3f} per hour, and the "
+     f"pipeline alone ({pipe_min} min) about ${(PRICE['ec2_h'] + PRICE['ipv4_h']) * pipe_min / 60:.2f}. LLM cost was not "
+     "incurred: prices in the experiments are assumed (0.25/1.25 USD per million input/output tokens).")
 
 # ------------------------------------------------------------------ V. methodology
 fill("[Describe the baseline solution",
@@ -473,10 +494,10 @@ fill("[Summarise the problem",
 
 # ------------------------------------------------------------------ team, refs, appendix
 table_rows(doc.tables[6], [
-    ("Youssef Gamal", ID["Youssef Gamal"], "[[confirm]] Dataset preparation, embeddings, Table I"),
-    ("Ahmed Walid", ID["Ahmed Walid"], "[[confirm]] Baselines, cache core and service tests"),
-    ("Lydia Wagdi", ID["Lydia Wagdi"], "[[confirm]] AWS setup: IAM, S3 bucket, EC2, security group, deployment"),
-    ("Abdallah Samir", ID["Abdallah Samir"], "[[confirm]] Proposed calibrated method, experiments, graphs and report"),
+    ("Youssef Gamal", ID["Youssef Gamal"], "Dataset preparation, embeddings, Table I"),
+    ("Ahmed Walid", ID["Ahmed Walid"], "Baselines, cache core and service tests"),
+    ("Lydia Wagdi", ID["Lydia Wagdi"], "AWS setup: IAM, S3 bucket, EC2, security group, deployment"),
+    ("Abdallah Samir", ID["Abdallah Samir"], "Proposed calibrated method, experiments, graphs and report"),
 ])
 
 refs = [
@@ -502,15 +523,41 @@ for i, ref in enumerate(refs[1:], start=2):
 checks = {
     "Link to code repository": ("☑", "Code repository with README: https://github.com/AbdallahSamir1/cs489-semantic-cache"),
     "Cloud storage path": ("☑", "s3://cs489-semcache-lydia-2026-use1/raw/ (raw parquet) and /processed/ (validation and test streams); embeddings/ and results/ in the same bucket."),
-    "Screenshots of the cloud console": ("☐", "[[Console screenshots: EC2 instance running, S3 bucket contents, IAM role, security group]]"),
+    "Screenshots of the cloud console": ("☑", "Console screenshots of the EC2 instance, IAM role, security group, S3 bucket and running service (Figs. A1–A5 below)."),
     "Execution logs or job history": ("☑", "results/logs/ in S3: environment.txt, pipeline.log and one log per step (tests, preprocessing, embedding, experiments, graphs, upload, demo, load test)."),
     "Configuration details": ("☑", f"us-east-1 ({az}), {itype}, seed 42, library versions in Section V-C and results/logs/environment.txt."),
-    "Billing or usage screenshot": ("☐", "[[Billing dashboard screenshot for the cost in Section IV-D]]"),
+    "Billing or usage screenshot": ("☑", f"Billing and Cost Management: month-to-date cost ${BILLED_MTD:.2f}, covered by free-plan credits, and cost by service (Fig. A6 below)."),
 }
+last_check = None
 for p in doc.paragraphs:
     for key, (box, text) in checks.items():
         if p.text.startswith("☐") and key in p.text:
-            _runs(p, f"{box}\t{text}")
+            last_check = _runs(p, f"{box}\t{text}")
+
+# Console screenshots (report/screenshots, git-ignored: they show the account id and public IP).
+SHOTS = HERE / "screenshots"
+evidence = [
+    ("02_ec2_running_3of3_checks.jpg", "EC2 instance semcache-main (c7i-flex.large, us-east-1b) running, 3/3 status checks passed."),
+    ("05_ec2_iam_role_imdsv2.jpg", "Instance details: IAM role semcache-ec2-role attached, IMDSv2 required."),
+    ("06_security_group.jpg", "Security group semcache-sg (SSH and service port)."),
+    ("07_s3_create_bucket_cli.jpg", "S3 bucket cs489-semcache-lydia-2026-use1 created with public access blocked and the four prefixes."),
+    ("15_service_uvicorn_running.jpg", "FastAPI service started with uvicorn on the instance (port 8000)."),
+    ("18_billing_cost_usage.jpg", f"Billing and Cost Management: month-to-date cost ${BILLED_MTD:.2f}, covered by free-plan credits; "
+     "by service it is almost all EC2 compute, with small VPC (IPv4), EC2-Other (EBS) and S3 parts."),
+]
+WIDTH = {"18_billing_cost_usage.jpg": 2.4}
+if last_check is not None and SHOTS.exists():
+    p = last_check
+    for i, (name, caption) in enumerate(evidence, start=1):
+        if not (SHOTS / name).exists():
+            continue
+        img = after(p, "")
+        img.paragraph_format.alignment = 1
+        img.paragraph_format.left_indent = img.paragraph_format.first_line_indent = None
+        img.add_run().add_picture(str(SHOTS / name), width=Inches(WIDTH.get(name, 3.2)))
+        p = after(img, f"Fig. A{i}. {caption}", like=img)
+        for r in p.runs:
+            r.font.size = Pt(8)
 
 doc.save(OUT)
 

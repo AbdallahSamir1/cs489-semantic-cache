@@ -28,3 +28,9 @@ cache-project/data/embeddings/**/*.npy
 report/team.json
 report/*.docx
 report/*.pdf
+
+# console screenshots: account id, ARNs, public IP
+report/screenshots/
+
+# rubric + discussion schedules: other students' names and IDs
+rubric/
