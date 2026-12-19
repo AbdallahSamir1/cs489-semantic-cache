@@ -227,7 +227,9 @@ keep_label("Abstract", (
     f"{meta['splits']['test']['n_queries']:,}-query test stream built from Quora Question Pairs with the all-MiniLM-L6-v2 "
     f"embedding model, the proposed method at a 15% target cut the error among hits from {pct(sm.error_rate)}% to "
     f"{pct(pm.error_rate)}% and wrong answers per query from {pct2(sm.false_hit_rate)}% to {pct2(pm.false_hit_rate)}%, "
-    f"while the hit rate fell from {pct(sm.hit_rate)}% to {pct(pm.hit_rate)}%. LLM latency and price were simulated."))
+    f"while the hit rate fell from {pct(sm.hit_rate)}% to {pct(pm.hit_rate)}%. A CloudFormation stack also serves the "
+    "cache from an Auto Scaling group behind a load balancer in a custom VPC; under load it grew from two to three "
+    "instances. LLM latency and price were simulated."))
 keep_label("Index Terms", "Amazon Web Services, embeddings, large language models, semantic caching, threshold calibration.")
 
 # ------------------------------------------------------------------ I. intro
@@ -311,12 +313,21 @@ fill("[Describe the end-to-end flow",
      "exact, static and proposed without a restart. The LLM backend runs in replay mode (simulated latency and price); "
      "Anthropic and OpenAI backends exist with a hard spend cap but were not called. The instance runs in a public subnet "
      "of the default VPC in us-east-1b (0.0.0.0/0 routed to the internet gateway); the full AWS diagram is "
-     "report/aws_architecture.png in the repository.")
+     "report/aws_architecture.png in the repository.",
+     "A second, scalable deployment of the same service is written as code in AWS CloudFormation "
+     "(deploy/cloudformation/semcache-stack.yaml, diagram report/aws_architecture_stack.png) and was created with one "
+     "command from CloudShell (Figs. A7–A11). It builds a custom VPC (10.20.0.0/16) with one public and one private "
+     "subnet in each of us-east-1a and us-east-1b, an internet gateway and a NAT gateway; an internet-facing Application "
+     "Load Balancer on port 80; and an Auto Scaling group of two to three instances in the private subnets, which install "
+     "the service from the repository at boot. A target-tracking policy aims at 600 requests per instance per minute. "
+     "CloudWatch collects the service log and memory use through its agent, shows a dashboard and raises alarms (CPU "
+     "above 70%, unhealthy hosts). An EventBridge rule runs a Lambda function every 15 minutes that stops the experiment "
+     "instance after an idle hour.")
 picture(2, CP / "docs" / "architecture_column.png", Inches(2.9))
 fp = find("Fig. 1.")
 for r in fp.runs[1:]:
     r._r.getparent().remove(r._r)
-rr = fp.add_run("Cloud architecture of the semantic cache on AWS (us-east-1): one EC2 instance and one S3 bucket.")
+rr = fp.add_run("Cloud architecture of the experiments on AWS (us-east-1): one EC2 instance and one S3 bucket.")
 rr.font.size, rr.font.color.rgb = fp.runs[0].font.size, BLACK
 
 itype, az = envv("instance_type", "c7i-flex.large"), envv("az", "us-east-1b")
@@ -325,6 +336,11 @@ table_rows(doc.tables[3], [
     ("Amazon S3", "Raw, processed and embedded data; results and logs", "us-east-1, Standard class, public access blocked, versioning on"),
     ("AWS IAM", "Instance role for S3; one IAM user per student for the console", "role semcache-ec2-role, bucket-scoped policy"),
     ("VPC security group", "Network access to the instance", "TCP 22 from one team IP (/32); TCP 8000 open for the demo"),
+    ("Amazon VPC (stack)", "Isolated network for the scalable service", "10.20.0.0/16; public + private subnet in 2 AZs; NAT gateway"),
+    ("Elastic Load Balancing", "Spreads /ask requests over healthy instances", "Application LB, HTTP 80, health check /health every 15 s"),
+    ("EC2 Auto Scaling", "Adds and removes service instances with load", f"2–3 × {itype}, target 600 requests per instance per minute"),
+    ("Amazon CloudWatch", "Logs, metrics, dashboard and alarms", "agent: service log + memory; CPU > 70% and unhealthy-host alarms"),
+    ("CloudFormation, Lambda, EventBridge", "Infrastructure as code; idle stop", "one stack; Lambda every 15 min stops the idle instance"),
 ])
 fill("[Describe IAM roles/users and permissions",
      "Each team member signs in to the console with an individual IAM user, not the root account. The EC2 instance has "
@@ -333,7 +349,9 @@ fill("[Describe IAM roles/users and permissions",
      "to the repository. The security group admits SSH (22) only from one team address (/32) and leaves the API port (8000) open for the demo, "
      "SSH uses a key pair, and the S3 bucket blocks public access, encrypts objects at rest "
      "and has versioning on. LLM API keys, when used, are read from environment variables only, and the service stops calling the "
-     "API once a configured spend cap is reached (HTTP 503).")
+     "API once a configured spend cap is reached (HTTP 503). In the stack the instances have no public address and no "
+     "SSH: port 8000 accepts traffic only from the load balancer’s security group, the instances are managed through "
+     "Systems Manager, and their role may write only to their own log group.")
 # Estimated cost from public on-demand list prices (us-east-1), not from the Billing console.
 PRICE = {"ec2_h": 0.0848, "ipv4_h": 0.005, "gp3_gb_month": 0.08, "s3_gb_month": 0.023}
 LAUNCH = datetime(2026, 12, 15, 13, 12, 40, tzinfo=timezone.utc)   # EC2 console launch time
@@ -358,7 +376,9 @@ fill("[Report the cloud resources consumed",
      f"and S3 ≈ ${cost['s3']:.2f}, about ${cost_total:.2f} in total; the billed figure is a little lower, as Billing data "
      f"lags usage by several hours. Running time costs about ${PRICE['ec2_h'] + PRICE['ipv4_h']:.3f} per hour, and the "
      f"pipeline alone ({pipe_min} min) about ${(PRICE['ec2_h'] + PRICE['ipv4_h']) * pipe_min / 60:.2f}. LLM cost was not "
-     "incurred: prices in the experiments are assumed (0.25/1.25 USD per million input/output tokens).")
+     "incurred: prices in the experiments are assumed (0.25/1.25 USD per million input/output tokens). The scalable "
+     "stack costs about $0.27 per hour while it runs (two instances, the NAT gateway and the load balancer at list "
+     "prices), so it is created for tests and the demonstration and deleted afterwards.")
 
 # ------------------------------------------------------------------ V. methodology
 fill("[Describe the baseline solution",
@@ -461,6 +481,13 @@ if load is not None and len(load):
                 f"{h.hit_p50_ms:.0f} ms (p50) against {h.miss_p50_ms:.0f} ms for a miss. Throughput grows with concurrent "
                 "clients because misses mostly wait on the LLM; the stricter proposed threshold has fewer hits and so a "
                 "lower throughput on this short slice.")
+perf.append("Scaling test on the CloudFormation stack (19 Dec 2026): scripts/alb_load.py ran in CloudShell for 15 "
+            "minutes with 32 threads against the load balancer and sent 207,639 requests, of which 3 failed (0.001%). "
+            "Two instances served about 11,000 requests per minute, far above the 600-per-instance target, so the "
+            "target-tracking alarm fired after four minutes and the group launched a third instance. Once it passed the "
+            "health check, throughput rose from about 185 to 270 requests/s and the client p95 latency fell from about "
+            "375 ms to 330 ms (Figs. A9–A11). Most requests were cache hits from a pool of 16 questions, so this test "
+            "measures the serving path and the load balancer, not the LLM.")
 fill("[Report cloud-specific measurements", *perf)
 fill("[Interpret the results",
      "Calibration does not make the embedding smarter; it chooses where on the existing trade-off curve the cache "
@@ -483,8 +510,8 @@ fill("[State the current limitations",
      "LLM latency and price are simulated and no real LLM was called, so cost figures are relative, not real bills. "
      "Only Quora was used: its short, clean questions differ from chat prompts, and LMSYS-Chat-1M (gated) was not "
      "tested, so threshold transfer between workloads remains open. Correctness is judged by Quora duplicate labels, "
-     "which are noisy, not by comparing answers. Each setting was run once with one seed, on a single instance without "
-     "autoscaling. Next steps: measure a real LLM with a small spend cap, add LMSYS-Chat-1M and test transfer, try a "
+     "which are noisy, not by comparing answers. Each setting was run once with one seed on a single instance; the "
+     "autoscaled stack was used only for serving and load tests. Next steps: measure a real LLM with a small spend cap, add LMSYS-Chat-1M and test transfer, try a "
      "re-ranker or per-entry thresholds for the word-order errors that the guard misses, and add multiple seeds.")
 fill("[Summarise the problem",
      "A semantic cache can cut LLM calls, but a fixed similarity threshold silently returns wrong answers. We deployed a "
@@ -513,7 +540,7 @@ refs = [
     "S. Xiao et al., “C-Pack: Packed resources for general Chinese embeddings,” in ~~Proc. ACM SIGIR Conf.~~, 2024. (BAAI bge-small-en-v1.5)",
     "M. Douze et al., “The Faiss library,” arXiv:2401.08281, 2024.",
     "E. B. Wilson, “Probable inference, the law of succession, and statistical inference,” ~~J. Amer. Statist. Assoc.~~, vol. 22, no. 158, pp. 209–212, 1927.",
-    "Amazon Web Services, “Amazon EC2 User Guide” and “Amazon S3 User Guide,” 2026. [Online]. Available: https://docs.aws.amazon.com/",
+    "Amazon Web Services, “Amazon EC2 User Guide,” “Amazon S3 User Guide,” “Elastic Load Balancing User Guide,” “Amazon EC2 Auto Scaling User Guide,” “AWS CloudFormation User Guide” and “Amazon CloudWatch User Guide,” 2026. [Online]. Available: https://docs.aws.amazon.com/",
 ]
 first = find("[1]\t[A. Author")
 for p in [find("[2]\t[A. Author"), find("[3]\t[Name of Dataset"), find("[4]\t[Amazon Web")]:
@@ -525,7 +552,7 @@ for i, ref in enumerate(refs[1:], start=2):
 checks = {
     "Link to code repository": ("☑", "Code repository with README: https://github.com/AbdallahSamir1/cs489-semantic-cache"),
     "Cloud storage path": ("☑", "s3://cs489-semcache-lydia-2026-use1/raw/ (raw parquet) and /processed/ (validation and test streams); embeddings/ and results/ in the same bucket."),
-    "Screenshots of the cloud console": ("☑", "Console screenshots of the EC2 instance, IAM role, security group, S3 bucket and running service (Figs. A1–A5 below)."),
+    "Screenshots of the cloud console": ("☑", "Console screenshots of the EC2 instance, IAM role, security group, S3 bucket and running service (Figs. A1–A5), and of the CloudFormation stack: VPC, load balancer targets, scaling activity, CloudWatch dashboard and load test (Figs. A7–A11)."),
     "Execution logs or job history": ("☑", "results/logs/ in S3: environment.txt, pipeline.log and one log per step (tests, preprocessing, embedding, experiments, graphs, upload, demo, load test)."),
     "Configuration details": ("☑", f"us-east-1 ({az}), {itype}, seed 42, library versions in Section V-C and results/logs/environment.txt."),
     "Billing or usage screenshot": ("☑", f"Billing and Cost Management: month-to-date cost ${BILLED_MTD:.2f}, covered by free-plan credits, and cost by service (Fig. A6 below)."),
@@ -546,8 +573,17 @@ evidence = [
     ("15_service_uvicorn_running.jpg", "FastAPI service started with uvicorn on the instance (port 8000)."),
     ("18_billing_cost_usage.jpg", f"Billing and Cost Management: month-to-date cost ${BILLED_MTD:.2f}, covered by free-plan credits; "
      "by service it is almost all EC2 compute, with small VPC (IPv4), EC2-Other (EBS) and S3 parts."),
+    ("23_vpc_resource_map.jpg", "CloudFormation stack: VPC resource map of semcache-vpc, with a public and a private subnet in "
+     "us-east-1a and us-east-1b, route tables, internet gateway and NAT gateway."),
+    ("22_target_group_3_healthy.jpg", "Load balancer target group: three healthy targets on port 8000 after the scale-out."),
+    ("20_asg_scale_out.jpg", "Auto Scaling activity: the target-tracking alarm raised the desired capacity from 2 to 3 "
+     "and a third instance was launched."),
+    ("21_cloudwatch_dashboard.jpg", "CloudWatch dashboard during the load test: about 11,000 requests per minute, p95 "
+     "response time, instances in service (2 → 3), CPU, memory, no 5xx errors and the service log."),
+    ("24_alb_load_test.jpg", "Load test output in CloudShell (requests/s, errors, p95 every 30 s): throughput rises from "
+     "about 185 to 270 requests/s once the third instance is in service."),
 ]
-WIDTH = {"18_billing_cost_usage.jpg": 2.4}
+WIDTH = {"18_billing_cost_usage.jpg": 2.4, "23_vpc_resource_map.jpg": 3.3, "24_alb_load_test.jpg": 3.0}
 if last_check is not None and SHOTS.exists():
     p = last_check
     for i, (name, caption) in enumerate(evidence, start=1):

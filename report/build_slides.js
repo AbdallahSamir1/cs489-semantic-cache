@@ -113,10 +113,17 @@ notes(s, "One EC2 instance runs the FastAPI service and the whole experiment pip
 
 // ---------------------------------------------------------------- 3b AWS architecture (draw.io, report/build_arch.py)
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "System" });
-s.addText("AWS architecture as deployed", { placeholder: "title" });
+s.addText("AWS architecture: experiment deployment", { placeholder: "title" });
 s.addImage({ path: path.join(HERE, "aws_architecture.png"), x: 1.75, y: 1.25, w: 9.83, h: 5.72, objectName: "aws architecture diagram",
   altText: "AWS architecture: region us-east-1, default VPC, AZ us-east-1b, public subnet, security group semcache-sg, EC2 semcache-main with EBS, internet gateway, S3 bucket, IAM role and users, Billing" });
 notes(s, "Everything we deployed: region us-east-1, the default VPC with its internet gateway, one public subnet in us-east-1b, security group semcache-sg (22 and 8000), the EC2 instance with a 29 GB gp3 volume, the S3 bucket, the IAM role used by the instance and one IAM user per member. Follow the numbers: dataset in, S3 writes, API calls, role credentials.");
+
+// ---------------------------------------------------------------- 3c scalable stack (report/build_arch_stack.py)
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "System" });
+s.addText("AWS architecture: scalable stack (CloudFormation)", { placeholder: "title" });
+s.addImage({ path: path.join(HERE, "aws_architecture_stack.png"), x: 1.75, y: 1.25, w: 9.83, h: 5.72, objectName: "scalable stack diagram",
+  altText: "CloudFormation stack: custom VPC 10.20.0.0/16 with public and private subnets in us-east-1a and us-east-1b, internet gateway, NAT gateway, Application Load Balancer, Auto Scaling group of 2-3 EC2 instances, CloudWatch dashboard and alarms, SNS, EventBridge rule and Lambda idle stop" });
+notes(s, "One command from CloudShell creates all of this from deploy/cloudformation/semcache-stack.yaml: a custom VPC with a public and a private subnet in two AZs, the ALB in the public subnets, the Auto Scaling group (2 to 3 instances) in the private subnets behind a NAT gateway, no SSH and port 8000 only from the ALB. CloudWatch gets the service log and memory from the agent, shows a dashboard and raises alarms; target tracking scales at 600 requests per instance per minute. EventBridge runs a Lambda every 15 minutes that stops the old experiment instance when it is idle.");
 
 // ---------------------------------------------------------------- 4 AWS services
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "System" });
@@ -128,13 +135,17 @@ s.addTable([
   ["Amazon S3", "raw/ processed/ embeddings/ results/", "us-east-1, public access blocked, versioning on"],
   ["AWS IAM", "Instance role for S3, one user per student", "semcache-ec2-role, bucket-scoped policy"],
   ["Security group", "Network access", "SSH 22 from one team IP only; 8000 open for the demo"],
-  ["Billing", "Cost tracking", "$5.74 month-to-date, covered by free-plan credits"],
-], { x: 0.6, y: 1.5, w: 12.1, colW: [2.4, 4.4, 5.3], fontSize: 16, color: HEX.dk1, border: { type: "solid", pt: 0.75, color: HEX.accent5 }, rowH: 0.62, fill: { color: HEX.lt1 }, objectName: "services table" });
-box(s, 0.6, 5.35, 12.1, 1.3, C.background2, "security note");
+  ["VPC (stack)", "Network for the scalable service", "10.20.0.0/16, public + private subnet in 2 AZs, NAT gateway"],
+  ["ALB + Auto Scaling", "Spread load, add instances", "HTTP 80 → 8000; 2–3 instances, 600 requests/instance/min"],
+  ["CloudWatch", "Logs, metrics, alarms", "dashboard, service log, CPU > 70% and unhealthy-host alarms"],
+  ["CloudFormation, Lambda", "Infrastructure as code, idle stop", "one stack; Lambda every 15 min stops the idle instance"],
+  ["Billing", "Cost tracking", "$5.74 month-to-date (credits); stack ≈ $0.27/h, deleted after use"],
+], { x: 0.6, y: 1.35, w: 12.1, colW: [2.6, 4.0, 5.5], fontSize: 14, color: HEX.dk1, border: { type: "solid", pt: 0.75, color: HEX.accent5 }, rowH: 0.46, fill: { color: HEX.lt1 }, objectName: "services table" });
+box(s, 0.6, 6.15, 12.1, 0.8, C.background2, "security note");
 txt(s, [
-  { text: "No access keys on the instance or in the code: ", options: { bold: true } },
-  { text: "boto3 uses the instance role. LLM keys, if used, come from environment variables, and a spend cap stops calls (HTTP 503)." },
-], { x: 0.9, y: 5.5, w: 11.5, h: 1.0, fontSize: 17 });
+  { text: "No access keys anywhere: ", options: { bold: true } },
+  { text: "boto3 uses the instance role. Stack instances have no public IP and no SSH; 8000 only from the ALB." },
+], { x: 0.9, y: 6.25, w: 11.5, h: 0.6, fontSize: 15, valign: "middle" });
 notes(s, "Lydia set up the account: IAM users per student, the role semcache-ec2-role, the bucket and the instance.");
 
 // ---------------------------------------------------------------- 5 pipeline
@@ -263,6 +274,27 @@ if (L.length) {
 }
 notes(s, "LLM latency inside the service is the replay backend (simulated ~900 ms). Throughput grows with concurrent clients because misses mostly wait.");
 
+// ---------------------------------------------------------------- 10b auto scaling test (cache-project/results/alb_scaling_test.csv)
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Results" });
+s.addText("Auto Scaling under load: 2 → 3 instances", { placeholder: "title" });
+const scal = fs.readFileSync(path.join(ROOT, "cache-project", "results", "alb_scaling_test.csv"), "utf8").trim().split(/\r?\n/).slice(1)
+  .map((l) => { const [t, r, e, p] = l.split(","); return { t: t.slice(0, 5), rps: +r, err: +e, p95: +p }; });
+const total = Math.round(scal.reduce((a, r) => a + 30 * r.rps, 0)), errs = scal.reduce((a, r) => a + r.err, 0);
+s.addChart(pres.charts.LINE, [
+  { name: "Requests per second", labels: scal.map((r) => r.t), values: scal.map((r) => r.rps) },
+], Object.assign({
+  x: 0.6, y: 1.4, w: 8.0, h: 5.3, chartColors: [HEX.accent1], lineSize: 3, lineDataSymbolSize: 6,
+  showTitle: true, title: "Load balancer throughput, 15-minute test from CloudShell (32 threads)", titleFontSize: 14, titleColor: HEX.dk2,
+  catAxisTitle: "time (UTC), 30 s steps", showCatAxisTitle: true, valAxisTitle: "requests / s", showValAxisTitle: true, valAxisMinVal: 0,
+  catAxisLabelColor: HEX.dk1, valAxisLabelColor: HEX.dk1, valGridLine: { color: "D9E2EC", size: 0.5 }, catGridLine: { style: "none" },
+  catAxisLabelFrequency: 4, showLegend: false, objectName: "scaling throughput chart",
+}, chartText));
+stat(s, 9.0, 1.4, 3.7, "185 → 270", "requests/s before and after the 3rd instance joined", C.accent1, "stat throughput");
+stat(s, 9.0, 3.5, 3.7, total.toLocaleString("en-US"), `requests, ${errs} failed (${(100 * errs / total).toFixed(3)}%)`, C.accent4, "stat requests");
+box(s, 9.0, 5.6, 3.7, 1.1, C.background2, "scaling note");
+txt(s, "Alarm fired after ~4 min; p95 fell from ~375 to ~330 ms", { x: 9.2, y: 5.7, w: 3.3, h: 0.9, fontSize: 14, valign: "middle" });
+notes(s, "Two instances took about 11,000 requests per minute, far above the 600-per-instance target, so the target-tracking alarm fired and the Auto Scaling group launched a third instance. Once it passed the /health check (about 11:27) throughput rose from about 185 to 270 requests per second. Most requests were cache hits from a pool of 16 questions, so this tests the serving path and the load balancer, not the LLM. Console evidence: activity history, target group with 3 healthy targets, CloudWatch dashboard.");
+
 // ---------------------------------------------------------------- 11 demo
 pres.addSection({ title: "Demo" });
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo" });
@@ -285,7 +317,9 @@ txt(s, [
   { text: " ", options: { breakLine: true } },
   { text: "python scripts/demo.py --url http://<EC2-IP>:8000 --strategy proposed --threshold 0.97 --show-failure", options: { breakLine: true } },
   { text: " ", options: { breakLine: true } },
-  { text: "Browser: http://<EC2-IP>:8000/docs  and  /stats" },
+  { text: "Browser: http://<EC2-IP>:8000/docs  and  /stats", options: { breakLine: true } },
+  { text: " ", options: { breakLine: true } },
+  { text: "Scalable stack: http://<ServiceUrl>/stats (CloudFormation output)" },
 ], { x: 7.45, y: 1.65, w: 5.0, h: 4.3, fontSize: 13, color: C.background1, fontFace: "Courier New" });
 notes(s, "Run 1: static 0.85 (baseline). Run 2: proposed. Show /stats after each: hit rate, p50 hit vs miss. Be honest: the Celsius/Fahrenheit pair still hits with the proposed threshold; the method reduces errors on the whole stream, it does not fix every pair.");
 
@@ -296,7 +330,7 @@ s.addText("Limitations and next steps", { placeholder: "title" });
 s.addText([
   { text: "LLM latency and price are simulated; no real LLM was called yet", options: { bullet: true, breakLine: true } },
   { text: "Quora only: LMSYS-Chat-1M is gated and was not tested", options: { bullet: true, breakLine: true } },
-  { text: "Correctness = Quora duplicate labels; one seed, one instance", options: { bullet: true, breakLine: true } },
+  { text: "Correctness = Quora duplicate labels; one seed; experiments on one instance", options: { bullet: true, breakLine: true } },
   { text: "Next: a real LLM under a spend cap, LMSYS transfer test, a re-ranker for word-order errors", options: { bullet: true } },
 ], { placeholder: "body", paraSpaceAfter: 8 });
 notes(s, "Conclusion: calibrated threshold makes the cache trustworthy (error 29% -> 10% among hits), the cost is a lower hit rate. Thank you - questions.");

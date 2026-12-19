@@ -92,4 +92,5 @@ a VPC with public and private subnets in two Availability Zones, an Auto Scaling
 instances in the private subnets (launch template + user data, scaling on requests per target),
 a NAT gateway, CloudWatch logs, dashboard and alarms, and a Lambda that stops the experiment
 instance when it is idle. Deploy it from CloudShell, show it scaling with `scripts/alb_load.py`,
-and delete it afterwards: `deploy/CLOUDFORMATION.md`.
+and delete it afterwards: `deploy/CLOUDFORMATION.md`. In the test on 19 Dec 2026 it grew from two to
+three instances under load (`results/alb_scaling_test.csv`); the diagram is `report/aws_architecture_stack.png`.

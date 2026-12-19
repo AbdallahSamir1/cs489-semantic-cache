@@ -76,6 +76,12 @@ after it passes `/health` the requests spread over three targets. After the load
 scales back in (this takes about 15 minutes). **Take screenshots** of: the dashboard during the test,
 the Activity history, the target group with 3 healthy targets, the VPC resource map, and the alarm list.
 
+**Measured on 19 Dec 2026** (stack created in about 6 minutes, `/health` 200 about 3 minutes later):
+207,639 requests in 15 minutes, 3 failed. Two instances served about 11,000 requests/min, the
+target-tracking alarm fired after about 4 minutes and the group launched a third instance; once it
+was in service, throughput rose from about 185 to 270 requests/s and client p95 fell from about 375
+to 330 ms. The 30-second samples are in `results/alb_scaling_test.csv`.
+
 ## Idle-stop Lambda
 
 It stops `semcache-main` after an hour without real CPU use. On the discussion day either start the
