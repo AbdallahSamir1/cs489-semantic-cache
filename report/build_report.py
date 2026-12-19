@@ -16,6 +16,7 @@ from pathlib import Path
 import pandas as pd
 from docx import Document
 from docx.enum.text import WD_COLOR_INDEX
+from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 from docx.text.paragraph import Paragraph
 
@@ -210,7 +211,7 @@ for cell, (name, sid, email) in zip(doc.tables[0].rows[0].cells, team):
         if t.startswith("[Student Name"):
             _runs(p, name)
         elif t.startswith("[ID"):
-            _runs(p, f"ID: {sid}")  # "[[ID]]" (yellow) when team.json is missing
+            remove(p)  # no student IDs in the report
         elif "@" in t:
             _runs(p, email)
 
@@ -522,11 +523,26 @@ fill("[Summarise the problem",
      f"to {pct(pm.hit_rate)}%.")
 
 # ------------------------------------------------------------------ team, refs, appendix
-table_rows(doc.tables[6], [
-    ("Youssef Gamal", ID["Youssef Gamal"], "Dataset preparation, embeddings, Table I"),
-    ("Ahmed Walid", ID["Ahmed Walid"], "Baselines, cache core and service tests"),
-    ("Lydia Wagdi", ID["Lydia Wagdi"], "AWS setup: IAM, S3 bucket, EC2, security group, deployment"),
-    ("Abdallah Samir", ID["Abdallah Samir"], "Proposed calibrated method, experiments, graphs and report"),
+# No student IDs in the report: drop the template's ID column (index 1), then fill name + contribution.
+t6 = doc.tables[6]
+grid = t6._tbl.tblGrid
+cols = grid.findall(qn("w:gridCol"))
+if len(cols) == 3:
+    w_id = int(cols[1].get(qn("w:w")))
+    cols[2].set(qn("w:w"), str(int(cols[2].get(qn("w:w"))) + w_id))
+    grid.remove(cols[1])
+    for tr in t6._tbl.tr_lst:
+        tcs = tr.findall(qn("w:tc"))
+        tw = tcs[2].find(qn("w:tcPr") + "/" + qn("w:tcW"))
+        tw_id = tcs[1].find(qn("w:tcPr") + "/" + qn("w:tcW"))
+        if tw is not None and tw_id is not None:
+            tw.set(qn("w:w"), str(int(tw.get(qn("w:w"))) + int(tw_id.get(qn("w:w")))))
+        tr.remove(tcs[1])
+table_rows(t6, [
+    ("Youssef Gamal", "Dataset preparation, embeddings, Table I"),
+    ("Ahmed Walid", "Baselines, cache core and service tests"),
+    ("Lydia Wagdi", "AWS setup: IAM, S3 bucket, EC2, security group, deployment"),
+    ("Abdallah Samir", "Proposed calibrated method, experiments, graphs and report"),
 ])
 
 refs = [
