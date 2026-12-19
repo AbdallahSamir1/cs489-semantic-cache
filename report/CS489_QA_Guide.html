@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>CS489 Team 52: شرح كل requirement وأسئلة المناقشة</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm; }
+  body { font-family: "Segoe UI", "Tahoma", sans-serif; font-size: 11.5pt; line-height: 1.65; color: #1b1f24; }
+  h1 { font-size: 20pt; color: #0b2545; margin: 0 0 4px; }
+  .sub { color: #5b6c8f; margin-bottom: 14px; }
+  h2 { font-size: 14.5pt; color: #fff; background: #0b2545; padding: 6px 12px; border-radius: 6px; margin: 22px 0 8px; page-break-after: avoid; }
+  h2 .n { color: #13a89e; margin-left: 6px; }
+  .slides { color: #5b6c8f; font-size: 10pt; margin: -2px 0 6px; }
+  .explain { background: #eef3f8; border-radius: 6px; padding: 8px 12px; margin-bottom: 8px; }
+  .qa { margin: 0 0 7px; page-break-inside: avoid; }
+  .q { font-weight: 700; color: #0b2545; }
+  .q::before { content: "س: "; color: #e4572e; }
+  .a::before { content: "ج: "; font-weight: 700; color: #13a89e; }
+  .a { margin-right: 4px; }
+  span.en, code { direction: ltr; unicode-bidi: embed; font-family: "Segoe UI", sans-serif; }
+  code { background: #eef3f8; padding: 0 4px; border-radius: 3px; font-family: Consolas, monospace; font-size: 10pt; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; font-size: 10.5pt; }
+  th, td { border: 1px solid #8da9c4; padding: 3px 6px; text-align: right; }
+  th { background: #0b2545; color: #fff; }
+  .tip { border-right: 4px solid #f4a259; padding: 4px 10px; background: #fff8ef; margin: 8px 0; }
+  ul { margin: 2px 0 6px; padding-right: 20px; }
+</style>
+</head>
+<body>
+
+<h1>شرح كل requirement وأسئلة المناقشة</h1>
+<div class="sub">CS489 Cloud Computing · Team 52 · Calibrated-Threshold Semantic Caching on AWS · نفس ترتيب السلايدز</div>
+
+<div class="tip"><b>أرقام لازم تحفظوها:</b> الـ error بين الـ hits نزل من <b>28.9% → 9.8%</b> (MiniLM). والـ hit rate نزل من <b>21.2% → 3.7%</b>. والـ threshold المحسوب <b>τ* = 0.97</b> بدل 0.85. الـ test stream فيه <b>18,740</b> سؤال. أقصى hit rate ممكن <b>23.9%</b>. الـ hit بيرد في <b>~13 ms</b>، والـ miss في <b>~914 ms</b>. التكلفة <b>$5.74</b>، والـ stack حوالي <b>$0.27</b> في الساعة. الـ load test كان <b>207,639</b> request، فشل منهم <b>3</b> بس، والـ instances زادت من <b>2 لـ 3</b>، والـ throughput من <b>185 لـ 270 req/s</b>.</div>
+
+<!-- ============================================================ 1 -->
+<h2><span class="n">1</span> Project Title and Team Members</h2>
+<div class="slides">سلايد 1</div>
+<div class="explain">اسم المشروع: <span class="en">Calibrated-Threshold Semantic Caching on AWS</span>. وهو Project 4 من ليستة الكورس. الفكرة في سطر واحد: بنقلل تكلفة الـ LLM ووقت الرد، من غير ما الـ cache يرجّع إجابات غلط.</div>
+<div class="qa"><div class="q">اشرحوا المشروع في جملة واحدة.</div><div class="a">عملنا <span class="en">semantic cache</span> قدام الـ LLM: لو حد سأل سؤال شبه سؤال قديم، بنرجّعله الإجابة المتخزّنة. وبدل ما نخمّن الـ <span class="en">threshold</span>، بنحسبه من الداتا بحيث نسبة الإجابات الغلط تفضل تحت هدف إحنا اللي بنحدده.</div></div>
+<div class="qa"><div class="q">إيه الجديد عندكم مقارنةً بأي semantic cache عادي؟</div><div class="a">أي cache عادي بيستخدم رقم ثابت زي 0.85. إحنا بنختار الـ threshold على <span class="en">validation stream</span> بـ <span class="en">Wilson confidence bound</span>، وضفنا <span class="en">number guard</span>. وجرّبنا كل ده end-to-end على AWS.</div></div>
+
+<!-- ============================================================ 2 -->
+<h2><span class="n">2</span> Problem Statement, Objectives, and Motivation</h2>
+<div class="slides">سلايد 2</div>
+<div class="explain">
+<b>المشكلة:</b> كل call للـ LLM بتكلّف فلوس وبتاخد حوالي ثانية. والناس بتكرر نفس السؤال بكلام مختلف. الـ semantic cache بيحوّل كل سؤال لـ vector (embedding)، ويقيس الـ <span class="en">cosine similarity</span> مع الأسئلة القديمة. لو التشابه أكبر من الـ threshold يبقى hit.<br>
+<b>الخطر:</b> لو الـ threshold واطي، هيرجّع إجابات غلط. ولو عالي، مش هيوفّر حاجة. مثال: "<span class="en">Celsius to Fahrenheit</span>" و"<span class="en">Fahrenheit to Celsius</span>" تشابههم 0.995 مع إن إجابتهم عكس بعض.<br>
+<b>الأهداف:</b> (1) نبني cache service ونشغّل كل التجارب على AWS. (2) نحسب الـ threshold على أساس هدف للـ error. (3) نقارن بالـ baselines. (4) نشغّل الخدمة ورا load balancer مع Auto Scaling ومراقبة.</div>
+<div class="qa"><div class="q">ليه الـ caching مهم أصلاً في تطبيقات الـ LLM؟</div><div class="a">لأن الـ LLM بيتحاسب بالـ token وبطيء (حوالي 900 ms). في الداتا بتاعتنا 23.9% من الأسئلة ليها سؤال شبهها اتسأل قبل كده، يعني ممكن نوفّر لحد ربع الـ calls. والـ hit بيرد في 13 ms بدل 900.</div></div>
+<div class="qa"><div class="q">إيه الفرق بين exact cache و semantic cache؟</div><div class="a">الـ exact cache مبيعملش hit غير لو النص هو هو حرف بحرف، وده نادر جداً (عندنا hit rate حوالي 0%). الـ semantic cache بيقارن المعنى عن طريق الـ embeddings، فبيمسك نفس السؤال لو اتكتب بكلام مختلف.</div></div>
+<div class="qa"><div class="q">ليه إجابة غلط أسوأ من مفيش cache خالص؟</div><div class="a">من غير cache اليوزر بيستنى ثانية بس بياخد إجابة صح. مع إجابة غلط، اليوزر بيثق فيها من غير ما يعرف إنها غلط. عشان كده هدفنا إن الـ cache يبقى موثوق، مش بس إنه يوفّر.</div></div>
+
+<!-- ============================================================ 3 -->
+<h2><span class="n">3</span> Related Work and Research Gap</h2>
+<div class="slides">سلايد 3</div>
+<div class="explain">
+<ul>
+<li><b>vCache [1]</b>: بيتعلم threshold لكل prompt متخزّن، وبيدي error bound. بس محتاج labels وهو شغّال (online).</li>
+<li><b>Gill et al. [2]</b>: عملوا fine-tune لـ embedding models صغيرة، وجرّبوا على Quora برضه. بس مقاسوش hit rate ولا cost لـ cache شغّال فعلاً.</li>
+<li><b>Couturier [3]</b>: الـ threshold المناسب بيتغير من dataset للتانية.</li>
+<li><b>Baral [4]</b>: الـ thresholds اللي بتتظبط offline بتفقد دقتها لما تنزل production.</li>
+<li><b>Singh [5]</b>: cache في production بتكلفة حقيقية، بس الداتا private.</li>
+</ul>
+<b>الفجوة:</b> أغلب الـ caches بتستخدم threshold ثابت من غير أي ضمان للـ error. إحنا بنستخدم threshold واحد global، من غير موديل إضافي ومن غير labels وقت التشغيل، وبنحسبه بـ Wilson bound.</div>
+<div class="qa"><div class="q">ليه ماستخدمتوش vCache وخلاص؟</div><div class="a">vCache محتاج إشارة صح/غلط وهو شغّال عشان يتعلم threshold لكل entry. ده مش متاح في أغلب التطبيقات. طريقتنا بتحسب رقم واحد مرة واحدة على validation data، وبعد كده مبتحتاجش أي labels. يعني أبسط وتنفع مع أي static cache.</div></div>
+<div class="qa"><div class="q">إيه اللي خدتوه من الأبحاث دي؟</div><div class="a">من vCache خدنا فكرة الـ error bound، ومن Baral و Couturier إن الـ threshold لازم يتحسب لكل موديل ولكل داتا، مش رقم ثابت. وبعدين اختبرنا ده على test data منفصلة.</div></div>
+
+<!-- ============================================================ 4 -->
+<h2><span class="n">4</span> Dataset Description and Source</h2>
+<div class="slides">سلايد 4</div>
+<div class="explain">
+<b>Quora Question Pairs</b> من Hugging Face (<span class="en">sentence-transformers/quora-duplicates</span>). فيها 404,290 pair و537,362 سؤال مختلف (حوالي 20 MB). كل pair عليه label من بشر بيقول duplicate أو لأ.<br>
+<b>التجهيز (على EC2):</b> download، ثم dedupe (لكل نص id واحد)، ثم clusters بـ union-find (لو A=B و B=C يبقى الثلاثة cluster واحد، ودي الـ ground truth)، ثم split بالـ cluster لـ validation (9,640) و test (18,740) من غير ما يشتركوا في أي cluster، ثم stream فيه 40% duplicates مع أسئلة شبه بعض ومختلفة (traps)، وفي الآخر embeddings.<br>
+<b>الـ hit يبقى صح</b> لو السؤال المتخزّن في نفس الـ cluster.</div>
+<div class="qa"><div class="q">ليه اخترتوا Quora؟</div><div class="a">لأنها أسئلة قصيرة زي أسئلة الشات، ومعاها labels بشرية بتقول إذا كان السؤالين نفس المعنى. وده بالظبط اللي محتاجينه عشان نعرف الـ hit صح ولا غلط. وكمان public ومتوفرة على Hugging Face.</div></div>
+<div class="qa"><div class="q">ليه قسمتوا بالـ cluster مش بالسؤال؟</div><div class="a">عشان نمنع الـ <span class="en">data leakage</span>. لو سؤال في validation وشبيهه في test، يبقى الـ threshold شاف الـ test بشكل غير مباشر. التقسيم بالـ cluster بيضمن إن الـ test جديد تماماً.</div></div>
+<div class="qa"><div class="q">يعني إيه best possible hit rate 23.9%؟</div><div class="a">ده الـ <span class="en">oracle</span>: نسبة أسئلة الـ test اللي فيه سؤال من نفس الـ cluster اتسأل قبلها. مفيش أي cache يقدر يعمل hit صح أكتر من كده.</div></div>
+<div class="qa"><div class="q">الداتا اتخزنت فين؟</div><div class="a">في S3 تحت prefixes: <code>raw/</code> و<code>processed/</code> و<code>embeddings/</code> و<code>results/</code> و<code>logs/</code>. ولما شغّلنا الـ pipeline على EC2 طلّع نفس الـ streams بالظبط (نفس الـ MD5) اللي طلعت لما شغّلناه local، يعني النتيجة reproducible.</div></div>
+<div class="qa"><div class="q">في noise في الـ labels؟</div><div class="a">أيوه، labels بتاعة Quora مش مثالية، وده مكتوب في الـ limitations. عشان كده جزء من الـ "errors" ممكن يكون في الحقيقة غلط في الـ label نفسه.</div></div>
+
+<!-- ============================================================ 5 -->
+<h2><span class="n">5</span> Methodology and Implementation Details</h2>
+<div class="slides">سلايد 5 و 6</div>
+<div class="explain">
+<b>Baseline:</b> threshold ثابت 0.85 (رقم default شائع). وقارنّا كمان بـ no cache و exact match، وعملنا sweep من 0.50 لـ 0.98.<br>
+<b>Proposed:</b> نعدّي على الـ validation stream بكل threshold τ من 0.60 لـ 0.998. لكل τ بنحسب عدد الـ hits وعدد الغلط، وناخد <b>أقل τ</b> الـ Wilson upper bound بتاعه (95%) على الـ error بين الـ hits ≤ الهدف ε، بشرط يكون فيه 30 hit على الأقل. وبعدين الـ τ* بيتثبّت ويتستخدم زي ما هو على الـ test.<br>
+<b>Number guard:</b> لو السؤالين فيهم أرقام مختلفة (زي "<span class="en">5 kg</span>" و"<span class="en">10 kg</span>") ميبقاش hit.<br>
+<b>التنفيذ:</b> Python 3.12 و FastAPI + uvicorn و FAISS (exact inner product) و sentence-transformers على CPU و boto3 و 38 pytest test. الـ endpoints: <code>/ask /stats /strategy /reset /warm /health</code>.<br>
+<b>الـ flow:</b> embed السؤال، ثم search في FAISS. لو hit نرجّع الإجابة في ms. لو miss نكلّم الـ LLM ونخزّن الإجابة.</div>
+<div class="qa"><div class="q">ليه أقل τ مش أعلى τ؟</div><div class="a">لأن كل ما الـ τ يقل الـ hits بتزيد، يعني توفير أكتر. فبناخد أقل τ لسه محترم ميزانية الـ error. أعلى τ هيبقى آمن بس مش هيوفّر حاجة.</div></div>
+<div class="qa"><div class="q">يعني إيه Wilson bound وليه مش النسبة العادية؟</div><div class="a">ده <span class="en">confidence interval</span> لنسبة. لو عندك 5 hits كلهم صح، النسبة العادية بتقول error = 0%، وده مش منطقي. الـ Wilson upper bound بيقول "بثقة 95% الـ error الحقيقي مش أكتر من كذا"، ولما العينة صغيرة بيبقى حذر. المعادلة:<br><span class="en">upper = (p + z²/2n + z·√(p(1−p)/n + z²/4n²)) / (1 + z²/n)</span>، وفيها z = 1.96 و p = errors/hits و n = hits.</div></div>
+<div class="qa"><div class="q">ليه شرط 30 hit؟</div><div class="a">عشان منختارش threshold عالي جداً عليه 2–3 hits بس. الرقم ده عينة صغيرة مش معبّرة.</div></div>
+<div class="qa"><div class="q">إيه هو الـ embedding وإيه الموديلات اللي استخدمتوها؟</div><div class="a">الـ embedding هو vector بيمثّل معنى الجملة. استخدمنا اتنين: <span class="en">all-MiniLM-L6-v2</span> و <span class="en">bge-small-en-v1.5</span>، والاتنين 384 بُعد وصغيرين وبيشتغلوا على CPU. الـ vectors بتتعمل لها normalize، فالـ inner product بيساوي الـ cosine similarity.</div></div>
+<div class="qa"><div class="q">ليه FAISS؟</div><div class="a">مكتبة من Meta للبحث عن أقرب vector، وسريعة جداً. استخدمنا <span class="en">IndexFlatIP</span>، وده exact search (مش approximate)، فمفيش error جاي من الـ index نفسه.</div></div>
+<div class="qa"><div class="q">الـ LLM حقيقي؟</div><div class="a">لأ، <span class="en">simulated (replay backend)</span>: latency حوالي 900 ms بتوزيع log-normal، وأسعار tokens مفترضة. ده عشان التكلفة والتكرار. فيه backends لـ Anthropic و OpenAI بـ spend cap، بس ماستخدمناهمش. كل الأرقام التانية (embedding و lookup) متقاسة فعلاً على الـ instance.</div></div>
+<div class="qa"><div class="q">الـ strategies بتتغير إزاي؟</div><div class="a">من <code>/strategy</code> وإحنا شغّالين من غير restart: none أو exact أو static أو proposed. كلهم ورا interface واحد في نفس الـ engine، والـ engine عليه lock عشان الـ concurrency.</div></div>
+
+<!-- ============================================================ 6 -->
+<h2><span class="n">6</span> Cloud Platform and Services Used</h2>
+<div class="slides">سلايد 7</div>
+<table>
+<tr><th>الخدمة</th><th>الـ model</th><th>بنستخدمها في</th><th>ليه دي مش البديل</th></tr>
+<tr><td>EC2 (c7i-flex.large)</td><td>IaaS</td><td>الخدمة والـ pipeline والتجارب</td><td>مش Lambda: الموديل والـ index لازم يفضلوا في الميموري، والـ jobs أطول من 15 دقيقة</td></tr>
+<tr><td>S3</td><td>Managed storage</td><td>الداتا والـ embeddings والنتايج والـ logs</td><td>مش EBS أو RDS: ملفات عادية من غير schema، رخيصة، فيها versioning</td></tr>
+<tr><td>VPC + Security Groups</td><td>IaaS (network)</td><td>default VPC، و custom VPC للـ stack</td><td>private subnets بتخلّي الـ instances بعيد عن الإنترنت</td></tr>
+<tr><td>ALB</td><td>Managed (PaaS)</td><td>URL واحد يوزّع الـ traffic</td><td>مش NLB: محتاجين health check بـ HTTP على <code>/health</code> (layer 7)</td></tr>
+<tr><td>EC2 Auto Scaling</td><td>IaaS feature</td><td>من 2 لـ 3 instances في 2 AZ</td><td>بيكبر مع الـ load وبيبدّل أي instance تقع</td></tr>
+<tr><td>CloudWatch</td><td>Managed (SaaS)</td><td>logs و metrics و dashboard و alarms</td><td>مش Prometheus/Grafana: مفيش حاجة نستضيفها بنفسنا</td></tr>
+<tr><td>CloudFormation</td><td>IaC</td><td>بيعمل الـ stack كله من ملف واحد</td><td>مش Terraform: native في AWS ومفيش state file</td></tr>
+<tr><td>Lambda + EventBridge</td><td>Serverless</td><td>يوقف الـ instance لما تبقى idle كل 15 دقيقة</td><td>مش cron على سيرفر: مفيش سيرفر وتكلفتها سنتات</td></tr>
+<tr><td>IAM</td><td>Security</td><td>user لكل طالب، و roles للـ instances</td><td>مفيش access keys على الأجهزة</td></tr>
+</table>
+<div class="qa"><div class="q">ليه EC2 مش Lambda؟</div><div class="a">(1) الـ embedding model والـ FAISS index لازم يفضلوا محمّلين في الميموري. في Lambda كل cold start هيحمّل الموديل من الأول وده بياخد ثواني. (2) الـ pipeline والتجارب بتاخد أكتر من 15 دقيقة، وده الحد الأقصى في Lambda. (3) الـ cache نفسه state في الميموري، و Lambda stateless. بس استخدمنا Lambda في الحاجة اللي تناسبها: إنها توقف الـ instance.</div></div>
+<div class="qa"><div class="q">ليه مفيش RDS أو DynamoDB؟</div><div class="a">الـ cache عبارة عن vector index في الميموري، والبحث فيه بياخد أقل من ms. لو حطّيناه في database هنضيف network hop على كل lookup. والداتا والنتايج ملفات، فـ S3 أنسب وأرخص.</div></div>
+<div class="qa"><div class="q">إيه الفرق بين IaaS و PaaS و SaaS و Serverless؟ وفين كل خدمة؟</div><div class="a">IaaS: إنت بتدير الـ OS والسوفتوير (EC2 و VPC). PaaS/managed: AWS بتدير السيرفرات وإنت بتعمل configuration بس (ALB و S3 و CloudFormation). SaaS: خدمة جاهزة بتستخدمها (CloudWatch dashboards). Serverless: بتكتب function وبتدفع لكل تشغيل (Lambda و EventBridge).</div></div>
+<div class="qa"><div class="q">ليه c7i-flex.large؟</div><div class="a">فيها 2 vCPU و 4 GiB، وده كفاية للموديل والـ index. وهي من الأنواع المتاحة في الـ free plan credits. ومفيش داعي لـ GPU، لأن embedding سؤال واحد على CPU بياخد 14.5 ms بس.</div></div>
+<div class="qa"><div class="q">ليه us-east-1؟</div><div class="a">أرخص region وفيها كل الخدمات، والحساب كان عليها.</div></div>
+
+<!-- ============================================================ 7 -->
+<h2><span class="n">7</span> Cloud Architecture Diagram</h2>
+<div class="slides">سلايد 8 و 9 (draw.io بأيقونات AWS الرسمية)</div>
+<div class="explain">
+<b>دياجرام 1 (التجارب):</b> فيه region us-east-1، وجواه default VPC، وجواه AZ us-east-1b، وجواها public subnet، وجواها security group، وجواها EC2 semcache-main (Ubuntu 24.04، EBS 29 GB gp3)، ومعاها internet gateway و S3 bucket و IAM role و Billing.<br>
+الـ flow: ① الـ EC2 بتنزّل Quora من Hugging Face (HTTPS). ②③ boto3 بيكتب في S3. ④ إحنا بنكلّم <code>/ask</code> و<code>/stats</code> على 8000 و SSH على 22. ⑤ الـ role بيدي credentials مؤقتة.<br>
+<b>دياجرام 2 (الـ stack):</b> CloudFormation بيعمل custom VPC 10.20.0.0/16 في 2 AZ. في كل AZ subnet عامة (فيها الـ ALB والـ NAT) و subnet خاصة (فيها الـ instances).<br>
+الـ flow: ① اليوزر بيكلّم الـ ALB على 80. ② الـ ALB بيبعت لـ instance healthy على 8000. ③ الـ instances بتطلع للإنترنت عن طريق الـ NAT بس. ④ الـ CloudWatch agent بيبعت logs و memory. ⑤ الـ target tracking بيزوّد instance. ⑥ EventBridge بيشغّل الـ Lambda.</div>
+<div class="qa"><div class="q">ليه عندكم دياجرامين؟</div><div class="a">الأول للـ deployment اللي اتعملت عليه كل التجارب (instance واحدة و S3). التاني للـ scalable version اللي اتعملت بـ CloudFormation عشان نغطي الـ load balancing والـ auto scaling والـ monitoring.</div></div>
+<div class="qa"><div class="q">إيه الفرق بين public و private subnet؟</div><div class="a">الـ public subnet الـ route table بتاعتها رايحة على internet gateway، فأي حاجة فيها ممكن يكون ليها public IP. الـ private subnet مفيهاش route مباشر من الإنترنت، فمحدش يقدر يوصل للـ instances. وهي بتطلع (عشان apt و pip و GitHub) عن طريق الـ NAT gateway بس.</div></div>
+<div class="qa"><div class="q">ليه NAT gateway؟</div><div class="a">الـ instances في private subnet محتاجة تنزّل packages والكود من GitHub وقت الـ boot. الـ NAT بيسمحلها تطلع للإنترنت، ومحدش يقدر يدخل عليها من بره.</div></div>
+<div class="qa"><div class="q">ليه 2 AZ؟</div><div class="a">عشان الـ availability: لو data center وقع، التاني لسه شغّال. والـ ALB كمان بيشترط subnets في 2 AZ على الأقل.</div></div>
+
+<!-- ============================================================ 8 -->
+<h2><span class="n">8</span> Deployment and Live Demo</h2>
+<div class="slides">سلايد 10</div>
+<div class="explain">
+<b>الـ EC2 بتاعة التجارب:</b> deploy بسكربتات. <code>deploy_ec2.ps1</code> بينسخ الكود، و<code>remote_start.sh</code> بيشغّل uvicorn، و<code>run_pipeline.sh</code> بيشغّل كل الخطوات ويرفع النتايج على S3.<br>
+<b>الـ stack:</b> Infrastructure as Code بـ CloudFormation. أمر واحد من CloudShell (<code>aws cloudformation deploy</code>) بيخلص في حوالي 6 دقايق. الـ user data بيعمل clone للكود من GitHub ويثبّته كـ systemd service. وبعد الاستخدام بنعمل delete-stack.<br>
+<b>الديمو:</b> نفتح <code>http://&lt;EC2-IP&gt;:8000/docs</code>، ونسأل سؤال جديد (miss، حوالي 900 ms)، وبعدين نفس السؤال (hit في ms)، وبعدين paraphrase بتشابه 0.94: يعمل hit مع static، و miss مع proposed. وفي الآخر <code>/stats</code>. وكمان <code>http://&lt;ServiceUrl&gt;/stats</code> من الـ ALB.</div>
+<div class="tip"><b>يوم المناقشة:</b> شغّلوا semcache-main (هتاخد IP جديد)، واعملوا الـ stack من CloudShell بـ <code>EnableIdleStop=false</code> قبل المعاد بـ 10 دقايق على الأقل. وبعد المناقشة امسحوا الـ stack.</div>
+<div class="qa"><div class="q">عملتوا CI/CD؟</div><div class="a">لأ. التجارب اتعملت deploy بسكربتات، والـ stack بـ IaC (CloudFormation)، والاتنين دول من الخيارات اللي في المطلوب. الـ CI/CD (زي GitHub Actions أو CodePipeline) مكتوب في الـ future work.</div></div>
+<div class="qa"><div class="q">إيه ميزة IaC عن إنكم تعملوها manual من الـ console؟</div><div class="a">كله متكتب في ملف YAML واحد: repeatable، وفيه version control، وبيتعمل ويتمسح بأمر واحد من غير ما ننسى حاجة. إحنا نفسنا مسحناه وهنعمله تاني يوم المناقشة بنفس الأمر.</div></div>
+<div class="qa"><div class="q">الكود بيوصل للـ instances في الـ stack إزاي؟</div><div class="a">عن طريق الـ user data في الـ launch template. أول ما الـ instance تقوم، بتعمل clone للـ repo من GitHub، وتعمل venv وتثبّت الـ requirements، وتشغّل الخدمة كـ systemd service، وتثبّت الـ CloudWatch agent.</div></div>
+<div class="qa"><div class="q">ليه الـ stack مش شغّال دلوقتي؟</div><div class="a">عشان التكلفة: الـ NAT gateway والـ ALB والـ instances بيكلّفوا حوالي $0.27 في الساعة. فبنشغّله وقت ما نحتاجه بس، وده ميزة من مميزات الـ IaC.</div></div>
+
+<!-- ============================================================ 9 -->
+<h2><span class="n">9</span> Security</h2>
+<div class="slides">سلايد 11</div>
+<div class="explain">
+<b>IAM و least privilege:</b> لكل طالب IAM user، ومحدش بيستخدم الـ root. الـ EC2 role ليه list و get/put على الـ bucket بتاعنا بس. الـ stack role ليه SSM و log group خاص بيه و metrics. الـ Lambda تقدر تعمل StopInstances على instance واحدة عليها tag معيّن بس.<br>
+<b>التشفير:</b> at rest: S3 بـ SSE-S3 و versioning و Block Public Access، و EBS بتاع الـ stack encrypted. in transit: S3 و Hugging Face و GitHub كلهم HTTPS. الـ API بتاع الديمو HTTP، وده limitation.<br>
+<b>الشبكة:</b> الـ SG بتاع التجارب بيسمح بـ SSH على 22 من IP واحد للتيم (/32)، و 8000 مفتوح للديمو. في الـ stack: الـ instances في private subnets من غير public IP ومن غير SSH، و 8000 مفتوح من الـ ALB SG بس.<br>
+<b>الأسرار:</b> مفيش access keys. الـ instance role مع IMDSv2 بيدوا credentials مؤقتة. مفاتيح الـ LLM بتيجي من environment variables بس، ومعاها spend cap (HTTP 503). وملفات الـ .pem والـ credentials عليها git-ignore.</div>
+<div class="qa"><div class="q">يعني إيه least privilege؟</div><div class="a">كل identity ليها أقل صلاحيات تكفي شغلها وبس. مثلاً الـ EC2 متقدرش تمسح bucket ولا توصل لأي bucket تاني، والـ Lambda متقدرش توقف غير instance واحدة.</div></div>
+<div class="qa"><div class="q">إيه هو IMDSv2 وليه required؟</div><div class="a">الـ Instance Metadata Service هو اللي بيدي الـ instance الـ credentials المؤقتة بتاعة الـ role. الـ v2 بيطلب session token (PUT request الأول)، وده بيحمي من هجمات SSRF اللي ممكن تسرق الـ credentials.</div></div>
+<div class="qa"><div class="q">ليه مفيش access keys على السيرفر؟</div><div class="a">الـ access keys ثابتة، ولو اتسربت (في الكود أو GitHub) أي حد يقدر يستخدمها. الـ role بيدي credentials بتتجدد أوتوماتيك وبتنتهي بعد وقت قصير.</div></div>
+<div class="qa"><div class="q">إزاي بتدخلوا على instances الـ stack من غير SSH؟</div><div class="a">بـ <span class="en">AWS Systems Manager (SSM) Session Manager</span>: بيفتح shell من الـ console أو الـ CLI من غير port مفتوح ومن غير keys، وكل حاجة بتتسجّل.</div></div>
+<div class="qa"><div class="q">ليه port 8000 مفتوح للعالم في الـ instance الأولى؟</div><div class="a">عشان الديمو بس. وده واضح في الـ SG. الحل الصح هو اللي عملناه في الـ stack: الخدمة ورا ALB، و 8000 مفتوح من الـ ALB بس.</div></div>
+<div class="qa"><div class="q">ليه مفيش HTTPS؟</div><div class="a">الـ HTTPS محتاج domain وشهادة من ACM تتركّب على الـ ALB، وإحنا معندناش domain. ده مكتوب في الـ limitations والـ future work. كل الاتصالات بين الـ instance و S3 أو GitHub HTTPS أصلاً.</div></div>
+<div class="qa"><div class="q">إيه الفرق بين Security Group و NACL؟</div><div class="a">الـ SG على مستوى الـ instance وهو <span class="en">stateful</span> (الرد بيرجع أوتوماتيك) وفيه allow rules بس. الـ NACL على مستوى الـ subnet وهو <span class="en">stateless</span> وفيه allow و deny. إحنا استخدمنا SGs.</div></div>
+
+<!-- ============================================================ 10 -->
+<h2><span class="n">10</span> Scalability, Reliability, and Monitoring</h2>
+<div class="slides">سلايد 12 و 13</div>
+<div class="explain">
+<b>Auto Scaling:</b> group من 2 لـ 3 instances في 2 AZ، بـ <span class="en">target tracking</span> على 600 request لكل instance في الدقيقة.<br>
+<b>الـ load test</b> (19 Dec، من CloudShell بـ 32 thread لمدة 15 دقيقة): instance-ين خدوا حوالي 11,000 request في الدقيقة، يعني أكتر بكتير من الـ target. الـ alarm اشتغل بعد حوالي 4 دقايق، والـ group زوّد instance تالتة. أول ما عدّت الـ health check، الـ throughput طلع من حوالي 185 لـ 270 req/s، والـ p95 نزل من حوالي 375 لـ 330 ms. الإجمالي 207,639 request، فشل منهم 3 بس (0.001%).<br>
+<b>Reliability:</b> 2 AZ، و min 2 instances، والـ ALB health check على <code>/health</code> بيشيل أي instance مش healthy، والـ ASG بيبدّلها.<br>
+<b>Monitoring:</b> CloudWatch dashboard (requests و p95 وعدد الـ instances و CPU و memory و 5xx وآخر سطور الـ log). Logs في <code>/semcache/semcache</code>. Alarms: CPU فوق 70% لمدة 3 دقايق، و unhealthy hosts، والـ 2 alarms بتوع الـ target tracking. و SNS email optional.</div>
+<div class="qa"><div class="q">يعني إيه target tracking؟ وليه 600؟</div><div class="a">بتحدد قيمة مستهدفة لـ metric (هنا RequestCountPerTarget)، و AWS بتزوّد أو تقلل الـ instances عشان تفضل قريبة منها. اخترنا 600 في الدقيقة (يعني 10 req/s لكل instance) عشان يبقى سهل نوصله في الـ test ونشوف الـ scale-out بعينينا. في production هتتظبط حسب قدرة الـ instance.</div></div>
+<div class="qa"><div class="q">ليه الـ scale-out أخد حوالي 4 دقايق؟</div><div class="a">الـ alarm محتاج كذا datapoint ورا بعض فوق الـ target. وبعدها الـ instance الجديدة لازم تعمل boot وتثبّت الخدمة وتعدّي الـ health check قبل ما الـ ALB يبعتلها traffic.</div></div>
+<div class="qa"><div class="q">الـ load test ده بيقيس الـ LLM؟</div><div class="a">لأ. أغلب الـ requests كانت hits من pool فيه 16 سؤال، فإحنا بنختبر الـ serving path (الـ embedding والـ lookup والـ ALB والـ scaling)، مش الـ LLM. وده مكتوب في الـ notes.</div></div>
+<div class="qa"><div class="q">الـ 3 requests اللي فشلوا ليه؟</div><div class="a">3 من 207,639، يعني 0.001%. غالباً timeouts أو connection resets وقت ما الـ instance الجديدة كانت بتنضم. والـ dashboard ماسجّلش أي 5xx من الـ targets.</div></div>
+<div class="qa"><div class="q">في مشكلة إن كل instance ليها cache منفصل؟</div><div class="a">أيوه، الـ cache حالياً في ميموري كل instance، فالـ hit rate بيتوزع بينهم. الحل إن الـ cache يبقى shared (زي Redis/ElastiCache مع vector search أو OpenSearch)، أو sticky sessions. ده تطوير مستقبلي.</div></div>
+<div class="qa"><div class="q">إيه الفرق بين scale up و scale out؟</div><div class="a">الـ scale up (vertical) معناه instance أكبر. الـ scale out (horizontal) معناه instances أكتر. إحنا عملنا scale out ورا الـ ALB.</div></div>
+
+<!-- ============================================================ 11 -->
+<h2><span class="n">11</span> Experimental Setup, Metrics, Results, Baseline</h2>
+<div class="slides">سلايد 14 و 15 و 16</div>
+<div class="explain">
+<b>الـ setup:</b> كله على EC2 c7i-flex.large في us-east-1b. الـ test stream فيه 18,740 سؤال بالترتيب، والـ cache بيبدأ فاضي، وكل miss بيتخزّن. استخدمنا الموديلين، و seed 42.<br>
+<b>الـ metrics:</b> hit rate، و <b>error among hits</b> (من الـ hits، كام واحد غلط)، و <b>false-hit rate</b> (من كل الأسئلة، كام واحد خد إجابة غلط)، و p50/p95 latency، وعدد الـ LLM calls والتكلفة.</div>
+<table>
+<tr><th>الطريقة</th><th>Hit %</th><th>Error among hits %</th><th>p50 ms</th><th>LLM cost</th></tr>
+<tr><td>No cache</td><td>0.0</td><td>–</td><td>898</td><td>$2.88</td></tr>
+<tr><td>Exact match</td><td>0.0</td><td>12.5</td><td>898</td><td>$2.88</td></tr>
+<tr><td>Static 0.85 (MiniLM)</td><td>21.2</td><td>28.9</td><td>826</td><td>$2.27</td></tr>
+<tr><td>Proposed τ*=0.97 (MiniLM)</td><td>3.7</td><td>9.8</td><td>900</td><td>$2.78</td></tr>
+<tr><td>Static 0.85 (bge)</td><td>29.4</td><td>38.7</td><td>788</td><td>$2.03</td></tr>
+<tr><td>Proposed τ*=0.96 (bge)</td><td>6.9</td><td>11.4</td><td>900</td><td>$2.68</td></tr>
+</table>
+<div class="qa"><div class="q">النتيجة الأساسية إيه؟</div><div class="a">بهدف error 15%، الـ error بين الـ hits نزل من 28.9% لـ 9.8% مع MiniLM (66% أقل)، ومن 38.7% لـ 11.4% مع bge. ونسبة اليوزرز اللي بياخدوا إجابة غلط نزلت من 6.12% لـ 0.36%.</div></div>
+<div class="qa"><div class="q">بس الـ hit rate نزل جامد من 21% لـ 3.7%، يبقى الطريقة وحشة؟</div><div class="a">ده الـ trade-off، ومش بنخبّيه. الـ 21% بتاعة الـ static ربعها تقريباً غلط (28.9%). إحنا بنختار الـ point اللي على المنحنى بناءً على الـ error اللي نقبله. لو قبلنا error أكتر (20% أو 30%) هناخد hits أكتر. الفرق إن الاختيار بقى بقرار وبضمان، مش تخمين. والسبب الحقيقي إن الـ embeddings الصغيرة مش بتفرّق كويس، والحل ده بيظهر المشكلة بدل ما يخبّيها.</div></div>
+<div class="qa"><div class="q">الـ static p50 أقل وأرخص، ليه؟</div><div class="a">لأن عنده hits أكتر، فبيكلّم الـ LLM أقل. بس جزء كبير من التوفير ده جاي من إجابات غلط. التوفير اللي جاي من إجابة غلط مش توفير حقيقي.</div></div>
+<div class="qa"><div class="q">الهدف اتحقق على الـ test؟</div><div class="a">في 6 من 7 settings الـ error على الـ test كان تحت الهدف. الاستثناء bge بهدف 30%: طلع 30.3%، يعني فوقه بفرق صغير. وده طبيعي لأن الـ bound على الـ validation، والـ test داتا تانية.</div></div>
+<div class="qa"><div class="q">ليه exact match error مش صفر؟</div><div class="a">عدد الـ hits بتاعه قليل جداً (الـ hit rate حوالي 0%)، فالنسبة مش معبّرة. والغلط ده جاي من noise في labels بتاعة Quora: نفس النص بالظبط بس الـ label بتقول إنه في cluster مختلف.</div></div>
+<div class="qa"><div class="q">إيه الفرق بين error among hits و false-hit rate؟</div><div class="a">الـ error among hits = الغلط ÷ الـ hits، ودي معناها "لو الـ cache رد، أثق فيه قد إيه". الـ false-hit rate = الغلط ÷ كل الأسئلة، ودي معناها "كام يوزر من كل 100 خد إجابة غلط".</div></div>
+<div class="qa"><div class="q">ليه bge أسوأ من MiniLM عند 0.85؟</div><div class="a">كل موديل ليه توزيع similarity مختلف. bge بيدي أرقام أعلى عموماً، فنفس الـ 0.85 بيعدّي أسئلة أكتر، ومنها غلط أكتر. وده بالظبط سبب إن الرقم الثابت غلط، ولازم نحسبه لكل موديل.</div></div>
+<div class="qa"><div class="q">الأرقام دي على AWS فعلاً؟</div><div class="a">أيوه، كل التجارب اتشغّلت على الـ EC2، والنتايج والـ logs على S3. الحاجة الوحيدة الـ simulated هي latency وسعر الـ LLM.</div></div>
+
+<!-- ============================================================ 12 -->
+<h2><span class="n">12</span> Discussion, Limitations, and Future Work</h2>
+<div class="slides">سلايد 17</div>
+<div class="explain">
+<b>مناقشة:</b> الـ calibration مبيخليش الـ embeddings أذكى، هو بيختار نقطة الشغل على المنحنى. نفس الـ 0.85 بيدي 28.9% غلط مع MiniLM و 38.7% مع bge. الـ number guard بيساعد، بس الـ traps بتاعة ترتيب الكلام (Celsius ↔ Fahrenheit) لسه بتعدّي.<br>
+<b>Limitations:</b> الـ LLM simulated. Quora بس (LMSYS-Chat-1M gated). الـ labels فيها noise. seed واحد، والتجارب على instance واحدة. الديمو HTTP.<br>
+<b>Future work:</b> LLM حقيقي بـ spend cap. نجرّب على أسئلة شات (LMSYS). re-ranker (cross-encoder) أو threshold لكل entry. HTTPS بـ ACM و CI/CD. كذا seed. shared cache بين الـ instances.</div>
+<div class="qa"><div class="q">إزاي تحلّوا مشكلة Celsius ↔ Fahrenheit؟</div><div class="a">بـ re-ranker (cross-encoder) يتشغّل على أقرب candidate قبل ما نرجّع الإجابة. ده موديل بيقرا السؤالين مع بعض فبيفهم الترتيب. أو بـ threshold لكل entry زي vCache.</div></div>
+<div class="qa"><div class="q">النتايج هتتنقل لداتا تانية؟</div><div class="a">الطريقة نفسها هتتنقل، بس الـ τ* لازم يتحسب من جديد على validation من الداتا الجديدة. وده أصلاً كلامنا: الـ threshold مش رقم عالمي.</div></div>
+<div class="qa"><div class="q">ليه seed واحد؟</div><div class="a">بسبب الوقت والتكلفة. الـ streams كبيرة (أكتر من 18 ألف سؤال)، فالتذبذب بين seeds غالباً صغير. بس ده مكتوب كـ limitation.</div></div>
+
+<!-- ============================================================ 13 -->
+<h2><span class="n">13</span> Team Roles and Individual Contributions</h2>
+<div class="slides">سلايد 18</div>
+<table>
+<tr><th>العضو</th><th>الدور</th></tr>
+<tr><td>Youssef Gamal</td><td>تجهيز الداتا، والـ embeddings، وجدول الداتا</td></tr>
+<tr><td>Ahmed Walid</td><td>الـ baselines، والـ cache core، والـ service tests</td></tr>
+<tr><td>Lydia Wagdi</td><td>AWS setup: IAM و S3 و EC2 و security group و deployment</td></tr>
+<tr><td>Abdallah Samir</td><td>الطريقة المقترحة، والتجارب، والجرافات، والريبورت</td></tr>
+</table>
+<div class="qa"><div class="q">(لأي عضو) اشرح جزء مش بتاعك.</div><div class="a">الإيميل بيقول كل واحد لازم يجاوب على أي جزء. فكل واحد يذاكر الملف ده كله. أهم 5 حاجات: ليه الـ threshold الثابت مشكلة، Wilson بإيجاز، ليه EC2 مش Lambda، الـ flow بتاع الـ stack، والـ trade-off في النتايج.</div></div>
+<div class="qa"><div class="q">(Lydia) إيه الـ permissions اللي اديتيها للـ users؟</div><div class="a">كل طالب ليه IAM user خاص بيه. الـ EC2 ليها role بصلاحيات على الـ bucket بتاعنا بس. ولعبدالله اتضافت صلاحيات مؤقتة (CloudFormation وغيرها) عشان يعمل الـ stack، وهتتشال بعد المناقشة.</div></div>
+
+<!-- ============================================================ 14 -->
+<h2><span class="n">14</span> Conclusion</h2>
+<div class="slides">سلايد 19</div>
+<div class="explain">الـ threshold المحسوب خلّى الـ cache موثوق: الإجابات الغلط نزلت من 28.9% لـ 9.8%، والتمن hit rate أقل، والاختيار بيبقى بهدف مش بتخمين. كل حاجة اشتغلت على AWS (EC2 و S3)، والخدمة بتعمل scale ورا ALB من CloudFormation stack.</div>
+<div class="qa"><div class="q">لو هتنصح شركة بتستخدم semantic cache، تقولها إيه؟</div><div class="a">متستخدميش 0.85 أو أي رقم default. حدّدي نسبة الغلط اللي تقبليها، واحسبي الـ threshold على validation من داتاكي ولموديلك. وراقبي الـ error بعد الـ deployment.</div></div>
+
+<!-- ============================================================ 15 -->
+<h2><span class="n">15</span> References</h2>
+<div class="slides">سلايد 20</div>
+<div class="explain">11 مرجع: vCache (ICLR 2026)، و Gill، و Couturier، و Baral (EMNLP 2026)، و Singh، و Quora dataset، و MiniLM، و bge (C-Pack)، و FAISS، و Wilson 1927، و AWS docs. ونفس المراجع موجودة في الريبورت.</div>
+<div class="qa"><div class="q">Wilson ده من إمتى؟</div><div class="a">E. B. Wilson سنة 1927 في JASA. ولسه بيُعتبر أحسن interval لنسبة لما العينة صغيرة أو النسبة قريبة من 0.</div></div>
+
+<h2><span class="n">+</span> أسئلة عامة عن الكلاود ممكن تيجي</h2>
+<div class="qa"><div class="q">صرفتوا كام؟</div><div class="a">$5.74 month-to-date في Billing (من الـ free plan credits). والـ stack حوالي $0.27 في الساعة، وأغلبها الـ NAT gateway والـ ALB، فبنمسحه بعد الاستخدام. وفيه Lambda بتوقف الـ instance لما تبقى idle.</div></div>
+<div class="qa"><div class="q">إيه أغلى حاجة في الـ stack؟</div><div class="a">الـ NAT gateway (حوالي $0.045 في الساعة غير الـ data)، وبعده الـ ALB والـ instances.</div></div>
+<div class="qa"><div class="q">لو عايزين نقلل التكلفة أكتر؟</div><div class="a">Spot instances للتجارب، أو VPC endpoint لـ S3 بدل الـ NAT، أو Savings Plans، أو إن الـ ASG يقلل لـ instance واحدة بالليل (scheduled scaling).</div></div>
+<div class="qa"><div class="q">يعني إيه shared responsibility model؟</div><div class="a">AWS مسؤولة عن أمان الـ cloud نفسها (الـ hardware والـ data centers والـ hypervisor). وإحنا مسؤولين عن الأمان اللي جوا الـ cloud (الـ OS والـ patches والـ IAM والـ SGs والتشفير والكود).</div></div>
+<div class="qa"><div class="q">لو الـ EC2 وقعت في التجارب؟</div><div class="a">الداتا والنتايج كلها على S3 (durable وفيها versioning)، فنعمل instance جديدة ونشغّل <code>run_pipeline.sh</code>. وفي الـ stack الـ ASG بيبدّلها أوتوماتيك.</div></div>
+<div class="qa"><div class="q">ليه S3 versioning؟</div><div class="a">عشان لو ملف نتايج اتمسح أو اتكتب عليه بالغلط نقدر نرجّع النسخة القديمة.</div></div>
+
+</body>
+</html>
