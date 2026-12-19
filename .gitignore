@@ -1,4 +1,4 @@
-# Only the code, results and report sources are published. Everything else stays local.
+﻿# Only the code, results and report sources are published. Everything else stays local.
 /*
 !/.gitignore
 !/.gitattributes
@@ -31,6 +31,8 @@ report/*.pdf
 
 # console screenshots: account id, ARNs, public IP
 report/screenshots/
+# the deck embeds console screenshots (account id, ARNs): submitted directly, not published
+report/*.pptx
 
 # rubric + discussion schedules: other students' names and IDs
 rubric/
